@@ -2,16 +2,15 @@ import { Request, Response } from "express";
 import { sendSuccess } from "../../utils/apiResponse";
 import {
   browseListings,
-  create,
-  delete,
-  getById,
-  getMine,
-  remove,
-  update,
-  approve,
-  reject,
-  feature,
-  listPending,
+  getListingById,
+  createListing,
+  listMyListings,
+  updateListing,
+  deleteListing,
+  approveListing,
+  rejectListing,
+  featureListing,
+  listPendingListings,
 } from "./listing.service";
 import {
   ListingCreateBody,
@@ -19,7 +18,6 @@ import {
   ListingUpdateBody,
   MyListingsQuery,
   AdminListingQuery,
-  AdminModerateBody,
 } from "./listing.validator";
 
 const actorFrom = (req: Request) => ({
@@ -41,7 +39,7 @@ export const getMine = async (req: Request, res: Response) => {
 };
 
 export const getById = async (req: Request, res: Response) => {
-  const listing = await getListingById(req.params.id, actorFrom(req));
+  const listing = await getListingById(req.params.id as string, actorFrom(req));
   return sendSuccess(res, listing, "Listing retrieved");
 };
 
@@ -55,7 +53,7 @@ export const create = async (req: Request, res: Response) => {
 
 export const update = async (req: Request, res: Response) => {
   const listing = await updateListing(
-    req.params.id,
+    req.params.id as string,
     actorFrom(req),
     req.body as ListingUpdateBody
   );
@@ -63,7 +61,7 @@ export const update = async (req: Request, res: Response) => {
 };
 
 export const remove = async (req: Request, res: Response) => {
-  const listing = await deleteListing(req.params.id, actorFrom(req));
+  const listing = await deleteListing(req.params.id as string, actorFrom(req));
   return sendSuccess(res, listing, "Listing deleted");
 };
 

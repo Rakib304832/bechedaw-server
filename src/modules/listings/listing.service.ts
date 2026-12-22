@@ -6,14 +6,13 @@ import {
   parsePagination,
 } from "../../utils/pagination";
 import { Category } from "../categories/category.model";
-import { IListing, Listing } from "./listing.model";
+import { Listing } from "./listing.model";
 import {
   ListingCreateBody,
   ListingQuery,
   ListingUpdateBody,
   MyListingsQuery,
   AdminListingQuery,
-  AdminModerateBody,
 } from "./listing.validator";
 
 const SORT_MAP: Record<string, Record<string, 1 | -1>> = {
@@ -22,17 +21,6 @@ const SORT_MAP: Record<string, Record<string, 1 | -1>> = {
   price_asc: { price: 1 },
   price_desc: { price: -1 },
   popular: { views: -1 },
-};
-
-const getSortOrder = (sort: string): [string, number] => {
-  const field = SORT_FIELD_MAP[sort];
-  if (sort.endsWith("_asc") || sort === "newest") {
-    return [field, 1];
-  } else if (sort.endsWith("_desc") || sort === "oldest") {
-    return [field, -1];
-  } else {
-    return [field, -1];
-  }
 };
 
 const SORT_FIELD_MAP: Record<ListingQuery["sort"], string> = {
@@ -81,7 +69,7 @@ export const browseListings = async (query: ListingQuery) => {
   return {
     items,
     pagination: buildPaginationMeta(total, paginationOptions),
-  ];
+  };
 };
 
 export const getListingById = async (
@@ -100,7 +88,8 @@ export const getListingById = async (
     _id?: Types.ObjectId;
     toString?: () => string;
   };
-  const sellerId = populatedSeller?._id?.toString() ?? populatedSeller?.toString?.();
+  const sellerId =
+    populatedSeller?._id?.toString() ?? populatedSeller?.toString?.();
   const isOwner = viewer?.id === sellerId;
   const isAdmin = viewer?.role === "admin";
 
@@ -127,7 +116,7 @@ export const createListing = async (
   return Listing.create({
     ...body,
     sellerId: new Types.ObjectId(sellerId),
-    status: "pending", // approved sellers' listings still pass admin moderation
+    status: "pending",
     isFeatured: false,
   });
 };
@@ -180,7 +169,6 @@ export const updateListing = async (
   }
 
   Object.assign(listing, body);
-  // Seller edits must go through moderation again.
   if (isOwner && !isAdmin) listing.status = "pending";
   await listing.save();
   return listing;
@@ -232,9 +220,7 @@ export const featureListing = async (id: string, feature: boolean) => {
   return listing;
 };
 
-export const listPendingListings = async (
-  query: AdminListingQuery
-) => {
+export const listPendingListings = async (query: AdminListingQuery) => {
   const filter: Record<string, unknown> = {
     status: "pending",
   };

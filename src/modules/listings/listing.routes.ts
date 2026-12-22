@@ -2,12 +2,12 @@ import { Router } from "express";
 import {
   requireAuth,
   requireApprovedSeller,
+  requireRole,
 } from "../../middlewares/auth.middleware";
 import { validateRequest } from "../../middlewares/validate.middleware";
 import {
   browse,
   create,
-  delete,
   getById,
   getMine,
   remove,
@@ -18,18 +18,25 @@ import {
   listPending,
 } from "./listing.controller";
 import {
-  ListingCreateBody,
-  ListingQuery,
-  ListingUpdateBody,
-  MyListingsQuery,
-  AdminListingQuery,
-  AdminModerateBody,
+  listingCreateSchema,
+  listingIdParamSchema,
+  listingQuerySchema,
+  listingUpdateSchema,
+  myListingsQuerySchema,
+  adminListingQuerySchema,
+  adminModerateSchema,
 } from "./listing.validator";
 
 const router = Router();
 
 router.get("/", validateRequest({ query: listingQuerySchema }), browse);
-router.get("/mine", requireAuth, requireApprovedSeller, validateRequest({ query: myListingsQuerySchema }), getMine);
+router.get(
+  "/mine",
+  requireAuth,
+  requireApprovedSeller,
+  validateRequest({ query: myListingsQuerySchema }),
+  getMine
+);
 router.get("/:id", validateRequest({ params: listingIdParamSchema }), getById);
 
 router.post(
