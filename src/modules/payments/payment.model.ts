@@ -1,10 +1,10 @@
-import { Document, Schema, model } from "mongoose";
+import { Document, Schema, Types, model } from "mongoose";
 
 export type PaymentMethod = "stripe" | "sslcommerz";
 export type PaymentRecordStatus = "pending" | "paid" | "failed" | "refunded";
 
 export interface IPayment extends Document {
-  orderId: Schema.Types.ObjectId;
+  orderId: Types.ObjectId;
   transactionId: string;
   amount: number;
   method: PaymentMethod;

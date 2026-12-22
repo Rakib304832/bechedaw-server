@@ -1,0 +1,182 @@
+import { Types } from "mongoose";
+import { AppError } from "../../utils/appError";
+import {
+  buildPaginationMeta,
+  escapeRegex,
+  parsePagination,
+} from "../../utils/pagination";
+import { Category } from "../categories/category.model";
+import { Listing } from "./listing.model";
+import {
+  ListingCreateBody,
+  ListingQuery,
+  ListingUpdateBody,
+  MyListingsQuery,
+} from "./listing.validator";
+
+const SORT_MAP: Record<string, Record<string, 1 | -1>> = {
+  newest: { createdAt: -1 },
+  oldest: { createdAt: 1 },
+  price_asc: { price: 1 },
+  price_desc: { price: -1 },
+  popular: { views: -1 },
+};
+
+export const browseListings = async (query: ListingQuery) => {
+  const filter: Record<string, unknown> = {
+    status: { $in: ["approved", "active"] },
+  };
+
+  if (query.search) {
+    const regex = new RegExp(escapeRegex(query.search), "i");
+    filter.$or = [{ title: regex }, { description: regex }];
+  }
+  if (query.categoryId) filter.categoryId = query.categoryId;
+  if (query.sellerId) filter.sellerId = query.sellerId;
+  if (query.condition) filter.condition = query.condition;
+  if (query.location) {
+    filter.location = new RegExp(escapeRegex(query.location), "i");
+  }
+  if (query.isFeatured) filter.isFeatured = query.isFeatured === "true";
+  if (query.minPrice !== undefined || query.maxPrice !== undefined) {
+    filter.price = {
+      ...(query.minPrice !== undefined ? { $gte: query.minPrice } : {}),
+      ...(query.maxPrice !== undefined ? { $lte: query.maxPrice } : {}),
+    };
+  }
+
+  const paginationOptions = parsePagination(query.page, query.limit);
+  const [items, total] = await Promise.all([
+    Listing.find(filter)
+      .sort(SORT_MAP[query.sort])
+      .skip(paginationOptions.skip)
+      .limit(paginationOptions.limit)
+      .populate("categoryId", "name")
+      .populate("sellerId", "name businessName")
+      .lean(),
+    Listing.countDocuments(filter),
+  ]);
+
+  return {
+    items,
+    pagination: buildPaginationMeta(total, paginationOptions),
+  };
+};
+
+export const getListingById = async (
+  id: string,
+  viewer?: { id: string; role: string }
+) => {
+  const listing = await Listing.findById(id)
+    .populate("categoryId", "name")
+    .populate("sellerId", "name businessName")
+    .lean();
+
+  if (!listing) throw new AppError("Listing not found", 404);
+
+  const isPublic = listing.status === "approved" || listing.status === "active";
+  const populatedSeller = listing.sellerId as unknown as {
+    _id?: Types.ObjectId;
+    toString?: () => string;
+  };
+  const sellerId =
+    populatedSeller?._id?.toString() ?? populatedSeller?.toString?.();
+  const isOwner = viewer?.id === sellerId;
+  const isAdmin = viewer?.role === "admin";
+
+  if (!isPublic && !isOwner && !isAdmin) {
+    throw new AppError("Listing not found", 404);
+  }
+
+  if (isPublic) {
+    await Listing.updateOne({ _id: id }, { $inc: { views: 1 } });
+  }
+
+  return listing;
+};
+
+export const createListing = async (
+  sellerId: string,
+  body: ListingCreateBody
+) => {
+  const category = await Category.findById(body.categoryId).lean();
+  if (!category || !category.isActive) {
+    throw new AppError("Category not found or inactive", 400);
+  }
+
+  return Listing.create({
+    ...body,
+    sellerId: new Types.ObjectId(sellerId),
+    status: "pending", // approved sellers' listings still pass admin moderation
+  });
+};
+
+export const listMyListings = async (
+  sellerId: string,
+  query: MyListingsQuery
+) => {
+  const filter: Record<string, unknown> = {
+    sellerId: new Types.ObjectId(sellerId),
+  };
+  if (query.status) filter.status = query.status;
+
+  const paginationOptions = parsePagination(query.page, query.limit);
+  const [items, total] = await Promise.all([
+    Listing.find(filter)
+      .sort(SORT_MAP[query.sort])
+      .skip(paginationOptions.skip)
+      .limit(paginationOptions.limit)
+      .populate("categoryId", "name")
+      .lean(),
+    Listing.countDocuments(filter),
+  ]);
+
+  return {
+    items,
+    pagination: buildPaginationMeta(total, paginationOptions),
+  };
+};
+
+export const updateListing = async (
+  id: string,
+  actor: { id: string; role: string },
+  body: ListingUpdateBody
+) => {
+  const listing = await Listing.findById(id);
+  if (!listing) throw new AppError("Listing not found", 404);
+
+  const isOwner = listing.sellerId.toString() === actor.id;
+  const isAdmin = actor.role === "admin";
+  if (!isOwner && !isAdmin) {
+    throw new AppError("You are not allowed to update this listing", 403);
+  }
+
+  if (body.categoryId) {
+    const category = await Category.findById(body.categoryId).lean();
+    if (!category || !category.isActive) {
+      throw new AppError("Category not found or inactive", 400);
+    }
+  }
+
+  Object.assign(listing, body);
+  // Seller edits must go through moderation again.
+  if (isOwner && !isAdmin) listing.status = "pending";
+  await listing.save();
+  return listing;
+};
+
+export const deleteListing = async (
+  id: string,
+  actor: { id: string; role: string }
+) => {
+  const listing = await Listing.findById(id);
+  if (!listing) throw new AppError("Listing not found", 404);
+
+  const isOwner = listing.sellerId.toString() === actor.id;
+  if (!isOwner && actor.role !== "admin") {
+    throw new AppError("You are not allowed to delete this listing", 403);
+  }
+
+  await listing.deleteOne();
+  return listing;
+};

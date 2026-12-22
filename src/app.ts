@@ -7,6 +7,8 @@ import { getAuth } from "./config/better-auth";
 import { env } from "./config/env";
 import { errorHandler, notFoundHandler } from "./middlewares/error.middleware";
 import authRoutes from "./modules/auth/auth.routes";
+import categoryRoutes from "./modules/categories/category.routes";
+import listingRoutes from "./modules/listings/listing.routes";
 
 const CUSTOM_AUTH_ROUTES = new Set([
   "/api/v1/auth/register",
@@ -65,8 +67,10 @@ export const createApp = (): Application => {
   });
 
   app.use("/api/v1/auth", authRoutes);
+  app.use("/api/v1/categories", categoryRoutes);
+  app.use("/api/v1/listings", listingRoutes);
 
-  // Other API routes will be mounted here in later parts (e.g. /api/v1/listings).
+  // Other API routes will be mounted here in later parts.
 
   // 404 + global error handlers must be registered last.
   app.use(notFoundHandler);

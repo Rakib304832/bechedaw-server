@@ -1,4 +1,4 @@
-import { Document, Schema, model } from "mongoose";
+import { Document, Schema, Types, model } from "mongoose";
 
 export type ListingCondition = "new" | "like-new" | "used" | "refurbished";
 export type ListingStatus = "pending" | "approved" | "rejected" | "sold" | "active";
@@ -8,10 +8,10 @@ export interface IListing extends Document {
   description: string;
   images: string[];
   price: number;
-  categoryId: Schema.Types.ObjectId;
+  categoryId: Types.ObjectId;
   condition: ListingCondition;
   location: string;
-  sellerId: Schema.Types.ObjectId;
+  sellerId: Types.ObjectId;
   status: ListingStatus;
   isFeatured: boolean;
   views: number;

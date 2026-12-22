@@ -1,10 +1,10 @@
-import { Document, Schema, model } from "mongoose";
+import { Document, Schema, Types, model } from "mongoose";
 
 export interface IReview extends Document {
-  orderId: Schema.Types.ObjectId;
-  reviewerId: Schema.Types.ObjectId;
-  sellerId: Schema.Types.ObjectId;
-  listingId: Schema.Types.ObjectId;
+  orderId: Types.ObjectId;
+  reviewerId: Types.ObjectId;
+  sellerId: Types.ObjectId;
+  listingId: Types.ObjectId;
   rating: number;
   comment?: string;
   createdAt: Date;

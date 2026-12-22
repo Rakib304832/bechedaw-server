@@ -1,9 +1,9 @@
-import { Document, Schema, model } from "mongoose";
+import { Document, Schema, Types, model } from "mongoose";
 
 export type SellerApplicationStatus = "pending" | "approved" | "rejected";
 
 export interface ISellerApplication extends Document {
-  userId: Schema.Types.ObjectId;
+  userId: Types.ObjectId;
   businessName: string;
   businessDescription: string;
   nidOrDocument: string;

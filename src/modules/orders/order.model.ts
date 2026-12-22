@@ -1,4 +1,4 @@
-import { Document, Schema, model } from "mongoose";
+import { Document, Schema, Types, model } from "mongoose";
 
 export type OrderStatus =
   | "pending"
@@ -19,9 +19,9 @@ export interface IShippingAddress {
 }
 
 export interface IOrder extends Document {
-  buyerId: Schema.Types.ObjectId;
-  sellerId: Schema.Types.ObjectId;
-  listingId: Schema.Types.ObjectId;
+  buyerId: Types.ObjectId;
+  sellerId: Types.ObjectId;
+  listingId: Types.ObjectId;
   amount: number;
   status: OrderStatus;
   paymentStatus: PaymentStatus;
