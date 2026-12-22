@@ -2,8 +2,17 @@
 import express, { Application, Request, Response } from "express";
 import helmet from "helmet";
 import morgan from "morgan";
+import { toNodeHandler } from "better-auth/node";
+import { getAuth } from "./config/better-auth";
 import { env } from "./config/env";
 import { errorHandler, notFoundHandler } from "./middlewares/error.middleware";
+import authRoutes from "./modules/auth/auth.routes";
+
+const CUSTOM_AUTH_ROUTES = new Set([
+  "/api/v1/auth/register",
+  "/api/v1/auth/login",
+  "/api/v1/auth/me",
+]);
 
 export const createApp = (): Application => {
   const app = express();
@@ -16,6 +25,19 @@ export const createApp = (): Application => {
   );
   app.use(helmet());
   app.use(morgan(env.NODE_ENV === "production" ? "combined" : "dev"));
+
+  // BetterAuth needs the raw request stream, so mount before JSON body parsers.
+  // Custom /register, /login and /me endpoints use our standardized JSON envelope.
+  app.use((req: Request, res: Response, next) => {
+    if (
+      !req.path.startsWith("/api/v1/auth/") ||
+      CUSTOM_AUTH_ROUTES.has(req.path)
+    ) {
+      return next();
+    }
+    return toNodeHandler(getAuth())(req, res);
+  });
+
   app.use(express.json({ limit: "1mb" }));
   app.use(express.urlencoded({ extended: true }));
 
@@ -42,7 +64,9 @@ export const createApp = (): Application => {
     });
   });
 
-  // API routes will be mounted here (e.g. /api/v1/...)
+  app.use("/api/v1/auth", authRoutes);
+
+  // Other API routes will be mounted here in later parts (e.g. /api/v1/listings).
 
   // 404 + global error handlers must be registered last.
   app.use(notFoundHandler);

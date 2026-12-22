@@ -3,6 +3,7 @@ import { createApp } from "./app";
 import { getAuth } from "./config/better-auth";
 import { connectDB } from "./config/db";
 import { env } from "./config/env";
+import { seedDemoAdmin } from "./config/seed";
 
 const startServer = async () => {
   try {
@@ -14,6 +15,9 @@ const startServer = async () => {
       throw new Error("Failed to initialize BetterAuth");
     }
     console.log("[auth] BetterAuth initialized");
+
+    // Idempotent demo admin: admin@bechedaw.demo / demo123
+    await seedDemoAdmin();
 
     const app = createApp();
 

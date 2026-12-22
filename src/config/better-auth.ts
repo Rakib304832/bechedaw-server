@@ -2,6 +2,7 @@
 import { mongodbAdapter } from "better-auth/adapters/mongodb";
 import { jwt } from "better-auth/plugins";
 import mongoose from "mongoose";
+import { z } from "zod";
 import { env } from "./env";
 
 export type AuthInstance = ReturnType<typeof betterAuth>;
@@ -23,17 +24,101 @@ export const getAuth = (): AuthInstance => {
 
   authInstance = betterAuth({
     appName: "Bechedaw",
-    baseURL: env.CLIENT_URL,
+    baseURL: env.BETTER_AUTH_URL || `http://localhost:${env.PORT}`,
+    basePath: "/api/v1/auth",
     secret: env.BETTER_AUTH_SECRET,
-    database: mongodbAdapter(db as any, { client: client as any }),
+    database: mongodbAdapter(db as any, {
+      client: client as any,
+      usePlural: true, // users, sessions, accounts, verifications, jwks
+      transaction: false, // works on standalone MongoDB and Atlas
+    }),
     emailAndPassword: {
       enabled: true,
+      minPasswordLength: 6,
+    },
+    user: {
+      additionalFields: {
+        role: {
+          type: "string",
+          defaultValue: "user",
+          required: false,
+          input: false, // never set from public sign-up body
+        },
+        sellerStatus: {
+          type: "string",
+          defaultValue: "none",
+          required: false,
+          input: false,
+        },
+        businessName: { type: "string", required: false },
+        businessDescription: { type: "string", required: false },
+        isBanned: {
+          type: "boolean",
+          defaultValue: false,
+          required: false,
+          input: false,
+        },
+        wishlist: {
+          type: "string[]",
+          defaultValue: [],
+          required: false,
+          input: false,
+        },
+        phone: { type: "string", required: false },
+        shippingAddress: { type: "string", required: false },
+        avatar: { type: "string", required: false },
+        // Registration intent ("buy" | "sell"); stripped before DB insert in hook.
+        intent: {
+          type: "string",
+          required: false,
+          input: true,
+          returned: false,
+          validator: { input: z.enum(["buy", "sell"]) },
+        },
+      },
+    },
+    databaseHooks: {
+      user: {
+        create: {
+          before: async (user) => {
+            const intent = (user as Record<string, unknown>).intent;
+            const isSeller = intent === "sell";
+            const data: Record<string, unknown> = { ...user };
+            delete data.intent;
+
+            return {
+              data: {
+                ...data,
+                role: isSeller ? "seller" : "user",
+                sellerStatus: isSeller ? "pending" : "none",
+                isBanned: false,
+                wishlist: [],
+              },
+            };
+          },
+        },
+      },
+      session: {
+        create: {
+          before: async (session) => {
+            const { User } = await import("../modules/users/user.model");
+            const user = await User.findById(session.userId).lean();
+            if (!user || user.isBanned) return false;
+          },
+        },
+      },
     },
     plugins: [
       jwt({
         jwt: {
           issuer: "bechedaw-api",
           audience: "bechedaw-client",
+          expirationTime: "1d",
+          definePayload: ({ user }) => ({
+            role: (user as Record<string, unknown>).role,
+            sellerStatus: (user as Record<string, unknown>).sellerStatus,
+            isBanned: (user as Record<string, unknown>).isBanned,
+          }),
         },
       }),
     ],

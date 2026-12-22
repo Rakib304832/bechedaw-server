@@ -66,9 +66,22 @@ See `.env.example` for required values:
 - `GET /health` -> API status
 
 ## API Base
-- `/api/v1` (modules will be added in upcoming parts)
+- `/api/v1`
+
+### Auth (`/api/v1/auth`)
+- `POST /register` — body: `{ name, email, password, intent: "buy" | "sell", businessName?, businessDescription?, phone? }`
+  - `buy` -> `role: "user"`, `sellerStatus: "none"`
+  - `sell` -> `role: "seller"`, `sellerStatus: "pending"`
+- `POST /login` — body: `{ email, password }`, returns `{ user, token }` and sets session cookie
+- `GET /me` — requires `Authorization: Bearer <token>`
+- BetterAuth endpoints mounted at `/api/v1/auth/*` (e.g. `/token`, `/get-session`, `/jwks`)
+
+### Demo Admin
+Seeded automatically on startup: `admin@bechedaw.demo` / `demo123` (override via `DEMO_ADMIN_EMAIL` / `DEMO_ADMIN_PASSWORD`).
 
 ## Status
 - Part 1: project foundation/scaffold complete.
 - Part 2: env validation, MongoDB connection, BetterAuth config complete.
 - Part 3: app shell, response/error utils, Zod validation, global error handling complete.
+- Part 4: Mongoose models & indexes for 8 collections (`users`, `categories`, `listings`, `orders`, `payments`, `reviews`, `sellerApplications`, `sessions`) complete.
+- Part 5: Auth module (register with Buy/Sell intent, login with BetterAuth JWT, `/me`, RBAC middleware, demo admin seed) complete.
