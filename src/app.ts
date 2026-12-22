@@ -2,21 +2,21 @@
 import express, { Application, Request, Response } from "express";
 import helmet from "helmet";
 import morgan from "morgan";
+import { env } from "./config/env";
+import { errorHandler, notFoundHandler } from "./middlewares/error.middleware";
 
 export const createApp = (): Application => {
   const app = express();
 
-  const clientUrl = process.env.CLIENT_URL || "http://localhost:3000";
-
   app.use(
     cors({
-      origin: clientUrl,
+      origin: env.CLIENT_URL,
       credentials: true,
     })
   );
   app.use(helmet());
-  app.use(morgan("dev"));
-  app.use(express.json());
+  app.use(morgan(env.NODE_ENV === "production" ? "combined" : "dev"));
+  app.use(express.json({ limit: "1mb" }));
   app.use(express.urlencoded({ extended: true }));
 
   app.get("/health", (_req: Request, res: Response) => {
@@ -26,7 +26,7 @@ export const createApp = (): Application => {
       data: {
         status: "ok",
         timestamp: new Date().toISOString(),
-        environment: process.env.NODE_ENV || "development",
+        environment: env.NODE_ENV,
       },
     });
   });
@@ -42,16 +42,11 @@ export const createApp = (): Application => {
     });
   });
 
-  app.use((req: Request, res: Response) => {
-    res.status(404).json({
-      success: false,
-      message: "Route not found",
-      error: {
-        path: req.originalUrl,
-        method: req.method,
-      },
-    });
-  });
+  // API routes will be mounted here (e.g. /api/v1/...)
+
+  // 404 + global error handlers must be registered last.
+  app.use(notFoundHandler);
+  app.use(errorHandler);
 
   return app;
 };

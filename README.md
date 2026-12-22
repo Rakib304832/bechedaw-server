@@ -69,4 +69,6 @@ See `.env.example` for required values:
 - `/api/v1` (modules will be added in upcoming parts)
 
 ## Status
-Part 1 foundation complete: TypeScript Express server scaffold, env template, base middleware, and health endpoint.
+- Part 1: project foundation/scaffold complete.
+- Part 2: env validation, MongoDB connection, BetterAuth config complete.
+- Part 3: app shell, response/error utils, Zod validation, global error handling complete.
