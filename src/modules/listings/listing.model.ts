@@ -26,7 +26,7 @@ const listingSchema = new Schema<IListing>(
     images: [{ type: String }],
     price: { type: Number, required: true, min: 0 },
     categoryId: {
-      type: Schema.Types.ObjectId,
+      type: Types.ObjectId,
       ref: "Category",
       required: true,
       index: true,
@@ -38,12 +38,7 @@ const listingSchema = new Schema<IListing>(
       index: true,
     },
     location: { type: String, required: true, trim: true, index: true },
-    sellerId: {
-      type: Schema.Types.ObjectId,
-      ref: "User",
-      required: true,
-      index: true,
-    },
+    sellerId: { type: Types.ObjectId, ref: "User", required: true, index: true },
     status: {
       type: String,
       enum: ["pending", "approved", "rejected", "sold", "active"] as ListingStatus[],
@@ -51,9 +46,8 @@ const listingSchema = new Schema<IListing>(
       index: true,
     },
     isFeatured: { type: Boolean, default: false },
-    views: { type: Number, default: 0 },
   },
-  { timestamps: true }
+  { collection: "listings", timestamps: true }
 );
 
 // Compound indexes serving browse/filter/sort and admin moderation queues.
@@ -62,6 +56,8 @@ listingSchema.index({ status: 1, price: 1 });
 listingSchema.index({ status: 1, views: -1 });
 listingSchema.index({ categoryId: 1, status: 1 });
 listingSchema.index({ sellerId: 1, status: 1 });
-listingSchema.index({ title: "text", description: "text" });
+listingSchema.index({ categoryId: 1, status: 1 });
+listingSchema.index({ sellerId: 1, status: 1 });
+listingSchema.index({ isFeatured: 1, status: 1 });
 
 export const Listing = model<IListing>("Listing", listingSchema);

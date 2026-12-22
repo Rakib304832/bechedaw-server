@@ -1,35 +1,35 @@
 import { Router } from "express";
 import {
-  requireApprovedSeller,
   requireAuth,
+  requireApprovedSeller,
 } from "../../middlewares/auth.middleware";
 import { validateRequest } from "../../middlewares/validate.middleware";
 import {
   browse,
   create,
+  delete,
   getById,
   getMine,
   remove,
   update,
+  approve,
+  reject,
+  feature,
+  listPending,
 } from "./listing.controller";
 import {
-  listingCreateSchema,
-  listingIdParamSchema,
-  listingQuerySchema,
-  listingUpdateSchema,
-  myListingsQuerySchema,
+  ListingCreateBody,
+  ListingQuery,
+  ListingUpdateBody,
+  MyListingsQuery,
+  AdminListingQuery,
+  AdminModerateBody,
 } from "./listing.validator";
 
 const router = Router();
 
 router.get("/", validateRequest({ query: listingQuerySchema }), browse);
-router.get(
-  "/mine",
-  requireAuth,
-  requireApprovedSeller,
-  validateRequest({ query: myListingsQuerySchema }),
-  getMine
-);
+router.get("/mine", requireAuth, requireApprovedSeller, validateRequest({ query: myListingsQuerySchema }), getMine);
 router.get("/:id", validateRequest({ params: listingIdParamSchema }), getById);
 
 router.post(
@@ -52,6 +52,38 @@ router.delete(
   requireApprovedSeller,
   validateRequest({ params: listingIdParamSchema }),
   remove
+);
+
+// Admin moderation endpoints
+router.patch(
+  "/:id/approve",
+  requireAuth,
+  requireRole("admin"),
+  validateRequest({ params: listingIdParamSchema }),
+  approve
+);
+router.patch(
+  "/:id/reject",
+  requireAuth,
+  requireRole("admin"),
+  validateRequest({ params: listingIdParamSchema }),
+  reject
+);
+router.patch(
+  "/:id/feature",
+  requireAuth,
+  requireRole("admin"),
+  validateRequest({ params: listingIdParamSchema, body: adminModerateSchema }),
+  feature
+);
+
+// Admin query endpoints
+router.get(
+  "/admin/pending",
+  requireAuth,
+  requireRole("admin"),
+  validateRequest({ query: adminListingQuerySchema }),
+  listPending
 );
 
 export default router;

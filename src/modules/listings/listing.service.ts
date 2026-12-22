@@ -6,12 +6,14 @@ import {
   parsePagination,
 } from "../../utils/pagination";
 import { Category } from "../categories/category.model";
-import { Listing } from "./listing.model";
+import { IListing, Listing } from "./listing.model";
 import {
   ListingCreateBody,
   ListingQuery,
   ListingUpdateBody,
   MyListingsQuery,
+  AdminListingQuery,
+  AdminModerateBody,
 } from "./listing.validator";
 
 const SORT_MAP: Record<string, Record<string, 1 | -1>> = {
@@ -20,6 +22,25 @@ const SORT_MAP: Record<string, Record<string, 1 | -1>> = {
   price_asc: { price: 1 },
   price_desc: { price: -1 },
   popular: { views: -1 },
+};
+
+const getSortOrder = (sort: string): [string, number] => {
+  const field = SORT_FIELD_MAP[sort];
+  if (sort.endsWith("_asc") || sort === "newest") {
+    return [field, 1];
+  } else if (sort.endsWith("_desc") || sort === "oldest") {
+    return [field, -1];
+  } else {
+    return [field, -1];
+  }
+};
+
+const SORT_FIELD_MAP: Record<ListingQuery["sort"], string> = {
+  newest: "createdAt",
+  oldest: "createdAt",
+  price_asc: "price",
+  price_desc: "price",
+  popular: "views",
 };
 
 export const browseListings = async (query: ListingQuery) => {
@@ -60,7 +81,7 @@ export const browseListings = async (query: ListingQuery) => {
   return {
     items,
     pagination: buildPaginationMeta(total, paginationOptions),
-  };
+  ];
 };
 
 export const getListingById = async (
@@ -79,8 +100,7 @@ export const getListingById = async (
     _id?: Types.ObjectId;
     toString?: () => string;
   };
-  const sellerId =
-    populatedSeller?._id?.toString() ?? populatedSeller?.toString?.();
+  const sellerId = populatedSeller?._id?.toString() ?? populatedSeller?.toString?.();
   const isOwner = viewer?.id === sellerId;
   const isAdmin = viewer?.role === "admin";
 
@@ -108,6 +128,7 @@ export const createListing = async (
     ...body,
     sellerId: new Types.ObjectId(sellerId),
     status: "pending", // approved sellers' listings still pass admin moderation
+    isFeatured: false,
   });
 };
 
@@ -179,4 +200,57 @@ export const deleteListing = async (
 
   await listing.deleteOne();
   return listing;
+};
+
+export const approveListing = async (id: string) => {
+  const listing = await Listing.findById(id);
+  if (!listing) throw new AppError("Listing not found", 404);
+  if (listing.status !== "pending") {
+    throw new AppError("Only pending listings can be approved", 400);
+  }
+  listing.status = "approved";
+  await listing.save();
+  return listing;
+};
+
+export const rejectListing = async (id: string) => {
+  const listing = await Listing.findById(id);
+  if (!listing) throw new AppError("Listing not found", 404);
+  if (listing.status !== "pending") {
+    throw new AppError("Only pending listings can be rejected", 400);
+  }
+  listing.status = "rejected";
+  await listing.save();
+  return listing;
+};
+
+export const featureListing = async (id: string, feature: boolean) => {
+  const listing = await Listing.findById(id);
+  if (!listing) throw new AppError("Listing not found", 404);
+  listing.isFeatured = feature;
+  await listing.save();
+  return listing;
+};
+
+export const listPendingListings = async (
+  query: AdminListingQuery
+) => {
+  const filter: Record<string, unknown> = {
+    status: "pending",
+  };
+
+  const paginationOptions = parsePagination(query.page, query.limit);
+  const [items, total] = await Promise.all([
+    Listing.find(filter)
+      .sort(SORT_MAP[query.sort])
+      .skip(paginationOptions.skip)
+      .limit(paginationOptions.limit)
+      .lean(),
+    Listing.countDocuments(filter),
+  ]);
+
+  return {
+    items,
+    pagination: buildPaginationMeta(total, paginationOptions),
+  };
 };

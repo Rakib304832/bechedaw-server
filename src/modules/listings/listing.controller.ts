@@ -2,17 +2,24 @@ import { Request, Response } from "express";
 import { sendSuccess } from "../../utils/apiResponse";
 import {
   browseListings,
-  createListing,
-  deleteListing,
-  getListingById,
-  listMyListings,
-  updateListing,
+  create,
+  delete,
+  getById,
+  getMine,
+  remove,
+  update,
+  approve,
+  reject,
+  feature,
+  listPending,
 } from "./listing.service";
 import {
   ListingCreateBody,
   ListingQuery,
   ListingUpdateBody,
   MyListingsQuery,
+  AdminListingQuery,
+  AdminModerateBody,
 } from "./listing.validator";
 
 const actorFrom = (req: Request) => ({
@@ -34,8 +41,7 @@ export const getMine = async (req: Request, res: Response) => {
 };
 
 export const getById = async (req: Request, res: Response) => {
-  const id = req.params.id as string;
-  const listing = await getListingById(id, actorFrom(req));
+  const listing = await getListingById(req.params.id, actorFrom(req));
   return sendSuccess(res, listing, "Listing retrieved");
 };
 
@@ -48,13 +54,39 @@ export const create = async (req: Request, res: Response) => {
 };
 
 export const update = async (req: Request, res: Response) => {
-  const id = req.params.id as string;
-  const listing = await updateListing(id, actorFrom(req), req.body as ListingUpdateBody);
+  const listing = await updateListing(
+    req.params.id,
+    actorFrom(req),
+    req.body as ListingUpdateBody
+  );
   return sendSuccess(res, listing, "Listing updated");
 };
 
 export const remove = async (req: Request, res: Response) => {
-  const id = req.params.id as string;
-  const listing = await deleteListing(id, actorFrom(req));
+  const listing = await deleteListing(req.params.id, actorFrom(req));
   return sendSuccess(res, listing, "Listing deleted");
+};
+
+export const approve = async (req: Request, res: Response) => {
+  const id = req.params.id as string;
+  const listing = await approveListing(id);
+  return sendSuccess(res, listing, "Listing approved");
+};
+
+export const reject = async (req: Request, res: Response) => {
+  const id = req.params.id as string;
+  const listing = await rejectListing(id);
+  return sendSuccess(res, listing, "Listing rejected");
+};
+
+export const feature = async (req: Request, res: Response) => {
+  const id = req.params.id as string;
+  const { isFeatured } = req.body as { isFeatured: boolean };
+  const listing = await featureListing(id, isFeatured);
+  return sendSuccess(res, listing, "Listing featured");
+};
+
+export const listPending = async (req: Request, res: Response) => {
+  const result = await listPendingListings(req.query as unknown as AdminListingQuery);
+  return sendSuccess(res, result, "Pending listings retrieved");
 };
