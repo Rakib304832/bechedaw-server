@@ -5,12 +5,14 @@ import { validateRequest } from "../../middlewares/validate.middleware";
 import {
   banUserAdmin,
   deleteWishlistItem,
+  promoteSellerAdmin,
   getMeProfile,
   getMyWishlist,
   getUserAdmin,
   listUsersAdmin,
   patchMeProfile,
   postWishlistItem,
+  verifyUserAdmin,
 } from "./user.controller";
 import {
   adminBanSchema,
@@ -41,6 +43,20 @@ router.delete(
 // Admin user management
 router.get("/", requireAuth, requireRole("admin"), validateRequest({ query: adminUsersQuerySchema }), listUsersAdmin);
 router.get("/:id", requireAuth, requireRole("admin"), validateRequest({ params: userIdParamSchema }), getUserAdmin);
+router.patch(
+  "/:id/verify",
+  requireAuth,
+  requireRole("admin"),
+  validateRequest({ params: userIdParamSchema }),
+  verifyUserAdmin
+);
+router.patch(
+  "/:id/promote-seller",
+  requireAuth,
+  requireRole("admin"),
+  validateRequest({ params: userIdParamSchema }),
+  promoteSellerAdmin
+);
 router.patch(
   "/:id/ban",
   requireAuth,

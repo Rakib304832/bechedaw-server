@@ -35,6 +35,7 @@ const SORT_FIELD_MAP: Record<ListingQuery["sort"], string> = {
 export const browseListings = async (query: ListingQuery) => {
   const filter: Record<string, unknown> = {
     status: { $in: ["approved", "active"] },
+    isDeleted: { $ne: true },
   };
 
   if (query.search) {
@@ -84,7 +85,9 @@ export const getListingById = async (
 
   if (!listing) throw new AppError("Listing not found", 404);
 
-  const isPublic = listing.status === "approved" || listing.status === "active";
+  const isPublic =
+    !listing.isDeleted &&
+    (listing.status === "approved" || listing.status === "active");
   const populatedSeller = listing.sellerId as unknown as {
     _id?: Types.ObjectId;
     toString?: () => string;
@@ -128,6 +131,7 @@ export const listMyListings = async (
 ) => {
   const filter: Record<string, unknown> = {
     sellerId: new Types.ObjectId(sellerId),
+    isDeleted: { $ne: true },
   };
   if (query.status) filter.status = query.status;
 
@@ -187,7 +191,9 @@ export const deleteListing = async (
     throw new AppError("You are not allowed to delete this listing", 403);
   }
 
-  await listing.deleteOne();
+  // Soft delete: orders and reviews referencing this listing stay readable.
+  listing.isDeleted = true;
+  await listing.save();
   return listing;
 };
 
@@ -238,6 +244,7 @@ export const featureListing = async (id: string, feature: boolean) => {
 export const listPendingListings = async (query: AdminListingQuery) => {
   const filter: Record<string, unknown> = {
     status: "pending",
+    isDeleted: { $ne: true },
   };
 
   const paginationOptions = parsePagination(query.page, query.limit);

@@ -4,7 +4,9 @@ import {
   addToWishlist,
   adminGetUserById,
   adminListUsers,
+  adminPromoteSeller,
   adminSetBan,
+  adminVerifyUser,
   getMyProfile,
   getWishlist,
   removeFromWishlist,
@@ -45,6 +47,19 @@ export const listUsersAdmin = async (req: Request, res: Response) => {
 export const getUserAdmin = async (req: Request, res: Response) => {
   const user = await adminGetUserById(req.params.id as string);
   return sendSuccess(res, user, "User retrieved");
+};
+
+export const verifyUserAdmin = async (req: Request, res: Response) => {
+  const user = await adminVerifyUser(req.params.id as string);
+  return sendSuccess(res, user, "User verified");
+};
+
+export const promoteSellerAdmin = async (req: Request, res: Response) => {
+  const user = await adminPromoteSeller(
+    req.params.id as string,
+    req.user!._id.toString()
+  );
+  return sendSuccess(res, user, "User promoted to seller");
 };
 
 export const banUserAdmin = async (req: Request, res: Response) => {

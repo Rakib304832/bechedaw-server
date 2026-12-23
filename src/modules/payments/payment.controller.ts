@@ -8,6 +8,8 @@ import {
   initiateStripePayment,
   listAllPayments,
   listMyPayments,
+  listSellerPayments,
+  refundPayment,
 } from "./payment.service";
 import { PaymentInitiateBody, PaymentListQuery } from "./payment.validator";
 
@@ -47,9 +49,22 @@ export const myPayments = async (req: Request, res: Response) => {
   return sendSuccess(res, result, "Payments retrieved");
 };
 
+export const sellerPayments = async (req: Request, res: Response) => {
+  const result = await listSellerPayments(
+    req.user!._id.toString(),
+    req.query as unknown as PaymentListQuery
+  );
+  return sendSuccess(res, result, "Payments retrieved");
+};
+
 export const adminPayments = async (req: Request, res: Response) => {
   const result = await listAllPayments(req.query as unknown as PaymentListQuery);
   return sendSuccess(res, result, "Payments retrieved");
+};
+
+export const refund = async (req: Request, res: Response) => {
+  const payment = await refundPayment(req.params.id as string);
+  return sendSuccess(res, payment, "Payment refunded");
 };
 
 export const getById = async (req: Request, res: Response) => {

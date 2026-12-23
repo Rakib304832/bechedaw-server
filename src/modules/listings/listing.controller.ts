@@ -25,6 +25,10 @@ const actorFrom = (req: Request) => ({
   role: req.user!.role,
 });
 
+// Public endpoints (e.g. listing details) may run without an authenticated user.
+const optionalActorFrom = (req: Request) =>
+  req.user ? actorFrom(req) : undefined;
+
 export const browse = async (req: Request, res: Response) => {
   const result = await browseListings(req.query as unknown as ListingQuery);
   return sendSuccess(res, result, "Listings retrieved");
@@ -39,7 +43,10 @@ export const getMine = async (req: Request, res: Response) => {
 };
 
 export const getById = async (req: Request, res: Response) => {
-  const listing = await getListingById(req.params.id as string, actorFrom(req));
+  const listing = await getListingById(
+    req.params.id as string,
+    optionalActorFrom(req)
+  );
   return sendSuccess(res, listing, "Listing retrieved");
 };
 

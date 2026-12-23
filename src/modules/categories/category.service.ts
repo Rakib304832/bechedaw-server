@@ -1,4 +1,5 @@
 import { AppError } from "../../utils/appError";
+import { Listing } from "../listings/listing.model";
 import { Category } from "./category.model";
 import { CategoryCreateBody, CategoryUpdateBody } from "./category.validator";
 
@@ -27,6 +28,17 @@ export const updateCategory = async (id: string, body: CategoryUpdateBody) => {
 };
 
 export const deleteCategory = async (id: string) => {
+  const attached = await Listing.countDocuments({
+    categoryId: id,
+    isDeleted: { $ne: true },
+  });
+  if (attached > 0) {
+    throw new AppError(
+      `Cannot delete category: ${attached} listing(s) are attached to it`,
+      409
+    );
+  }
+
   const deleted = await Category.findByIdAndDelete(id).lean();
   if (!deleted) throw new AppError("Category not found", 404);
   return deleted;

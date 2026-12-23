@@ -120,9 +120,10 @@ Base: `/api/v1`
 - `GET /health` and `GET /api/v1/health` - API + MongoDB connection status
 
 ### Auth (Part 5/13)
-- `POST /auth/register` - `{ name, email, password, intent: "buy"|"sell", businessName?, businessDescription? }`
+- `POST /auth/register` - `{ name, email, password, intent: "buy"|"sell", image?, businessName?, businessDescription? }`
   - `buy` -> `role=user`, `sellerStatus=none`
   - `sell` -> `role=seller`, `sellerStatus=pending`
+  - Password: minimum 6 characters with at least one uppercase and one lowercase letter
 - `POST /auth/login` - `{ email, password }` -> returns JWT + user
 - `GET /auth/me` - Bearer JWT required
 - Register/login are rate-limited (30 attempts / 15 min / IP).
@@ -134,14 +135,16 @@ Base: `/api/v1`
 - `POST /users/me/wishlist` - `{ listingId }`
 - `DELETE /users/me/wishlist/:listingId`
 - `GET /users` - admin list/search/filter users
-- `GET /users/:id` - admin user detail
+- `GET /users/:id` - admin user detail (with listings/sales stats and recent orders)
 - `PATCH /users/:id/ban` - admin ban/unban (`{ isBanned: boolean }`, cannot ban admin/self)
+- `PATCH /users/:id/verify` - admin verify an account
+- `PATCH /users/:id/promote-seller` - admin promote a user to approved seller
 
 ### Categories (Part 6)
 - `GET /categories` - public (supports `isActive` filter)
 - `POST /categories` - admin
 - `PATCH /categories/:id` - admin
-- `DELETE /categories/:id` - admin
+- `DELETE /categories/:id` - admin (returns `409` if listings are still attached)
 
 ### Listings (Part 6/7)
 - `GET /listings` - public browse with search/filter/sort/pagination
@@ -150,7 +153,7 @@ Base: `/api/v1`
 - `GET /listings/mine` - approved seller (own listings)
 - `POST /listings` - approved seller (creates pending listing)
 - `PATCH /listings/:id` - owner/admin (owner edits reset to pending)
-- `DELETE /listings/:id` - owner/admin
+- `DELETE /listings/:id` - owner/admin (soft delete: historical orders/reviews keep the listing data)
 - `GET /listings/admin/pending` - admin moderation queue
 - `PATCH /listings/:id/approve` - admin
 - `PATCH /listings/:id/reject` - admin
@@ -160,14 +163,14 @@ Base: `/api/v1`
 - `POST /seller-applications` - authenticated user applies/resubmits as seller
 - `GET /seller-applications/mine` - own latest application
 - `GET /seller-applications` - admin list (filter by status)
-- `PATCH /seller-applications/:id/approve` - admin (sets user sellerStatus=approved)
-- `PATCH /seller-applications/:id/reject` - admin
+- `PATCH /seller-applications/:id/approve` - admin (sets `role=seller`, `sellerStatus=approved`, records `reviewedBy`/`reviewedAt`)
+- `PATCH /seller-applications/:id/reject` - admin (sets `role=user`, `sellerStatus=rejected`)
 
 ### Orders (Part 8)
 - `POST /orders` - authenticated buyer creates order for an approved/active listing
 - `GET /orders/mine` - buyer's orders (filter/sort/pagination)
 - `GET /orders/seller` - approved seller's received orders
-- `GET /orders/admin/all` - admin all orders
+- `GET /orders/admin/all` - admin all orders (filters: `search` by order id/buyer/seller, `status`, `paymentStatus`, `dateFrom`, `dateTo`)
 - `GET /orders/:id` - buyer/seller/admin (owner-guarded)
 - `PATCH /orders/:id/status` - seller/admin status transition
   - seller allowed: `pending->confirmed|cancelled`, `confirmed->shipped|cancelled`, `shipped->delivered`
@@ -176,25 +179,31 @@ Base: `/api/v1`
 ### Payments (Part 9)
 - `POST /payments/stripe/initiate` - auth buyer, creates PaymentIntent + pending payment record
 - `POST /payments/stripe/webhook` - Stripe webhook (raw body, signature verified); marks payment/order paid/failed
-- `POST /payments/sslcommerz/initiate` - auth buyer, creates pending SSLCommerz payment record
-- `POST /payments/sslcommerz/ipn` - SSLCommerz IPN callback; validates store id and updates payment/order
+- `POST /payments/sslcommerz/initiate` - auth buyer, creates a real SSLCommerz session and returns `GatewayPageURL`
+- `POST /payments/sslcommerz/ipn` - SSLCommerz IPN callback; re-validates `val_id` with the gateway API, checks amount/currency/tran_id, then updates payment/order
 - `GET /payments/mine` - buyer payment history
-- `GET /payments/admin/all` - admin payments
+- `GET /payments/seller` - approved seller payment history for received orders
+- `GET /payments/admin/all` - admin payments (with buyer/seller info)
 - `GET /payments/:id` - buyer/seller/admin (owner-guarded)
+- `POST /payments/:id/refund` - admin refund (Stripe API refund, or manual record for SSLCommerz)
+- One successful payment per order is enforced in code and by a unique partial index; a second initiation while a payment is pending returns `409`.
 
 ### Reviews (Part 10)
 - `POST /reviews` - auth buyer; only for own **delivered** order; **one review per order** (enforced by service + unique index)
 - `GET /reviews/mine` - auth buyer review history
 - `GET /reviews/seller/:sellerId` - public seller reviews + rating summary
 - `GET /reviews/listing/:listingId` - public listing reviews + rating summary
+- `GET /reviews/admin/all` - admin all reviews (search/rating/seller/listing filters)
+- `DELETE /reviews/admin/:id` - admin remove an abusive or fraudulent review
 - `GET /reviews/:id` - public review detail
 
 ### AI Assistant (Part 11/13)
 - `POST /ai/ask` - `{ question }` returns Gemini-generated marketplace answer with lightweight catalog context (categories + recent public listings). Returns `503` when `GEMINI_API_KEY` is not configured; rate-limited (20/min/IP).
 
 ### Analytics (Part 11)
-- `GET /analytics/admin/overview` - admin dashboard metrics (MongoDB aggregation): users/listings/orders by status, revenue, top sellers, recent orders
-- `GET /analytics/seller/overview` - approved seller metrics: own listings/orders/revenue/review rating summary
+- `GET /analytics/admin/overview` - admin dashboard metrics (MongoDB aggregation): users/sellers/listings/orders by status, revenue, top sellers, top categories, seller-application stats, monthly listing/order/application trends, recent orders
+- `GET /analytics/seller/overview` - approved seller metrics: own listings/orders/revenue/review rating summary and monthly revenue trend
+- `GET /analytics/user/overview` - buyer dashboard overview: total orders, total spent, wishlist count, recent orders and reviews
 
 ### Messaging (Part 14)
 - `POST /conversations` - start or reuse a buyer-seller conversation for a listing (`{ listingId }`)
@@ -208,6 +217,17 @@ Base: `/api/v1`
 - `PATCH /notifications/read-all` - mark all own notifications as read
 - `PATCH /notifications/:id/read` - mark one notification as read
 - Notifications are generated for new messages, orders, order status changes, payment confirmations/failures, listing moderation decisions, seller application decisions and new reviews.
+
+## Deployment
+
+1. Provision MongoDB Atlas and set `DATABASE_URL`.
+2. Set `NODE_ENV=production`, strong `BETTER_AUTH_SECRET` / `JWT_SECRET`, `CLIENT_URL` (deployed frontend origin) and `BETTER_AUTH_URL` (public URL of this API, used for SSLCommerz IPN).
+3. Add `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, and SSLCommerz/Gemini credentials.
+4. Build and run: `npm ci && npm run build && npm start` (Render, Railway, Fly.io, VPS, etc.).
+5. Register the Stripe webhook at `<public-url>/api/v1/payments/stripe/webhook`.
+6. Health check: `<public-url>/health`.
+
+> Live URL: add the deployed API URL here once deployed. CORS is restricted to `CLIENT_URL`, so set it to the deployed frontend origin (never `*`).
 
 ## Notes
 

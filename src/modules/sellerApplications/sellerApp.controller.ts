@@ -39,12 +39,12 @@ export const list = async (req: Request, res: Response) => {
 
 export const approve = async (req: Request, res: Response) => {
   const id = req.params.id as string;
-  const application = await approveApplication(id);
+  const application = await approveApplication(id, req.user!._id.toString());
   return sendSuccess(res, application, "Application approved");
 };
 
 export const reject = async (req: Request, res: Response) => {
   const id = req.params.id as string;
-  const application = await rejectApplication(id);
+  const application = await rejectApplication(id, req.user!._id.toString());
   return sendSuccess(res, application, "Application rejected");
 };

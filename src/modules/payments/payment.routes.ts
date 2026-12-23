@@ -1,10 +1,16 @@
 ﻿import { Router } from "express";
-import { requireAuth, requireRole } from "../../middlewares/auth.middleware";
+import {
+  requireApprovedSeller,
+  requireAuth,
+  requireRole,
+} from "../../middlewares/auth.middleware";
 import { validateRequest } from "../../middlewares/validate.middleware";
 import {
   adminPayments,
   getById,
   myPayments,
+  refund,
+  sellerPayments,
   sslcommerzInitiate,
   sslcommerzIpn,
   stripeInitiate,
@@ -44,11 +50,25 @@ router.get(
   myPayments
 );
 router.get(
+  "/seller",
+  requireAuth,
+  requireApprovedSeller,
+  validateRequest({ query: paymentListQuerySchema }),
+  sellerPayments
+);
+router.get(
   "/admin/all",
   requireAuth,
   requireRole("admin"),
   validateRequest({ query: paymentListQuerySchema }),
   adminPayments
+);
+router.post(
+  "/:id/refund",
+  requireAuth,
+  requireRole("admin"),
+  validateRequest({ params: paymentIdParamSchema }),
+  refund
 );
 router.get(
   "/:id",

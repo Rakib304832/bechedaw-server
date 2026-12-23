@@ -6,8 +6,11 @@ export const registerSchema = z.object({
   password: z
     .string()
     .min(6, "Password must be at least 6 characters")
-    .max(128, "Password is too long"),
+    .max(128, "Password is too long")
+    .regex(/[A-Z]/, "Password must contain an uppercase letter")
+    .regex(/[a-z]/, "Password must contain a lowercase letter"),
   intent: z.enum(["buy", "sell"]),
+  image: z.string().trim().url("Profile image must be a valid URL").max(500).optional(),
   businessName: z.string().trim().max(150).optional(),
   businessDescription: z.string().trim().max(2000).optional(),
   phone: z.string().trim().max(30).optional(),

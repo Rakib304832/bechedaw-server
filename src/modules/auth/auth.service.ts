@@ -10,6 +10,7 @@ export interface RegisterInput {
   email: string;
   password: string;
   intent: "buy" | "sell";
+  image?: string;
   businessName?: string;
   businessDescription?: string;
   phone?: string;
@@ -54,6 +55,7 @@ export const registerUser = async (input: RegisterInput) => {
     email: input.email,
     password: input.password,
     intent: input.intent,
+    ...(input.image ? { image: input.image } : {}),
     ...(input.businessName ? { businessName: input.businessName } : {}),
     ...(input.businessDescription
       ? { businessDescription: input.businessDescription }

@@ -13,9 +13,19 @@ export const reviewListQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(50).default(12),
 });
 
+export const reviewAdminQuerySchema = z.object({
+  search: z.string().trim().max(200).optional(),
+  rating: z.coerce.number().int().min(1).max(5).optional(),
+  sellerId: objectId.optional(),
+  listingId: objectId.optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+});
+
 export const reviewIdParamSchema = z.object({ id: objectId });
 export const sellerIdParamSchema = z.object({ sellerId: objectId });
 export const listingIdParamSchema = z.object({ listingId: objectId });
 
 export type ReviewCreateBody = z.infer<typeof reviewCreateSchema>;
 export type ReviewListQuery = z.infer<typeof reviewListQuerySchema>;
+export type ReviewAdminQuery = z.infer<typeof reviewAdminQuerySchema>;

@@ -14,6 +14,7 @@ export interface IListing extends Document {
   sellerId: Types.ObjectId;
   status: ListingStatus;
   isFeatured: boolean;
+  isDeleted: boolean;
   views: number;
   createdAt: Date;
   updatedAt: Date;
@@ -46,6 +47,8 @@ const listingSchema = new Schema<IListing>(
       index: true,
     },
     isFeatured: { type: Boolean, default: false },
+    // Soft delete keeps the document so historical orders/reviews stay intact.
+    isDeleted: { type: Boolean, default: false, index: true },
     views: { type: Number, default: 0 },
   },
   { collection: "listings", timestamps: true }

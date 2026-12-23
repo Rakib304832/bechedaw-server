@@ -68,8 +68,9 @@
         "properties": {
           "name": { "type": "string", "minLength": 2 },
           "email": { "type": "string", "format": "email" },
-          "password": { "type": "string", "minLength": 8 },
+          "password": { "type": "string", "minLength": 6, "description": "At least 6 characters with one uppercase and one lowercase letter" },
           "intent": { "type": "string", "enum": ["buy", "sell"] },
+          "image": { "type": "string", "format": "uri", "description": "Optional profile image URL" },
           "businessName": { "type": "string" },
           "businessDescription": { "type": "string" }
         }
@@ -251,6 +252,22 @@
         "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
         "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["isBanned"], "properties": { "isBanned": { "type": "boolean" } } } } } },
         "responses": { "200": { "description": "Updated user" }, "400": { "$ref": "#/components/responses/ValidationError" }, "403": { "$ref": "#/components/responses/Forbidden" } }
+      }
+    },
+    "/api/v1/users/{id}/verify": {
+      "patch": {
+        "tags": ["Users"],
+        "summary": "Admin: verify a user account",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Verified user" }, "403": { "$ref": "#/components/responses/Forbidden" }, "404": { "$ref": "#/components/responses/NotFound" } }
+      }
+    },
+    "/api/v1/users/{id}/promote-seller": {
+      "patch": {
+        "tags": ["Users"],
+        "summary": "Admin: promote a user to approved seller",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Promoted seller" }, "400": { "$ref": "#/components/responses/ValidationError" }, "403": { "$ref": "#/components/responses/Forbidden" } }
       }
     },
     "/api/v1/categories": {
@@ -436,7 +453,14 @@
     "/api/v1/orders/admin/all": {
       "get": {
         "tags": ["Orders"],
-        "summary": "Admin: all orders",
+        "summary": "Admin: all orders (search by order id/user, status, payment status, date range)",
+        "parameters": [
+          { "name": "search", "in": "query", "schema": { "type": "string" } },
+          { "name": "status", "in": "query", "schema": { "type": "string" } },
+          { "name": "paymentStatus", "in": "query", "schema": { "type": "string", "enum": ["unpaid", "paid", "failed", "refunded"] } },
+          { "name": "dateFrom", "in": "query", "schema": { "type": "string", "format": "date" } },
+          { "name": "dateTo", "in": "query", "schema": { "type": "string", "format": "date" } }
+        ],
         "responses": { "200": { "description": "Paginated orders" }, "403": { "$ref": "#/components/responses/Forbidden" } }
       }
     },
@@ -477,9 +501,9 @@
     "/api/v1/payments/sslcommerz/initiate": {
       "post": {
         "tags": ["Payments"],
-        "summary": "Buyer: initiate SSLCommerz payment",
+        "summary": "Buyer: initiate SSLCommerz payment (creates a real gateway session)",
         "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["orderId"], "properties": { "orderId": { "type": "string" } } } } } },
-        "responses": { "201": { "description": "Payment session data" }, "503": { "description": "SSLCommerz not configured" } }
+        "responses": { "201": { "description": "Payment record + GatewayPageURL" }, "409": { "description": "Order already paid or a payment is pending" }, "503": { "description": "SSLCommerz not configured" }, "502": { "description": "Gateway initiation failed" } }
       }
     },
     "/api/v1/payments/sslcommerz/ipn": {
@@ -504,12 +528,27 @@
         "responses": { "200": { "description": "Paginated payments" }, "403": { "$ref": "#/components/responses/Forbidden" } }
       }
     },
+    "/api/v1/payments/seller": {
+      "get": {
+        "tags": ["Payments"],
+        "summary": "Approved seller: payment history for received orders",
+        "responses": { "200": { "description": "Paginated payments" }, "403": { "$ref": "#/components/responses/Forbidden" } }
+      }
+    },
     "/api/v1/payments/{id}": {
       "get": {
         "tags": ["Payments"],
         "summary": "Get payment (buyer, seller or admin only)",
         "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
         "responses": { "200": { "description": "Payment" }, "403": { "$ref": "#/components/responses/Forbidden" } }
+      }
+    },
+    "/api/v1/payments/{id}/refund": {
+      "post": {
+        "tags": ["Payments"],
+        "summary": "Admin: refund a paid payment (Stripe refund or manual SSLCommerz)",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Refunded payment" }, "400": { "$ref": "#/components/responses/ValidationError" }, "403": { "$ref": "#/components/responses/Forbidden" } }
       }
     },
     "/api/v1/reviews": {
@@ -543,6 +582,27 @@
         "security": [],
         "parameters": [{ "name": "listingId", "in": "path", "required": true, "schema": { "type": "string" } }],
         "responses": { "200": { "description": "Reviews + summary" } }
+      }
+    },
+    "/api/v1/reviews/admin/all": {
+      "get": {
+        "tags": ["Reviews"],
+        "summary": "Admin: list all reviews (search, rating, seller, listing filters)",
+        "parameters": [
+          { "name": "search", "in": "query", "schema": { "type": "string" } },
+          { "name": "rating", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 5 } },
+          { "name": "sellerId", "in": "query", "schema": { "type": "string" } },
+          { "name": "listingId", "in": "query", "schema": { "type": "string" } }
+        ],
+        "responses": { "200": { "description": "Paginated reviews" }, "403": { "$ref": "#/components/responses/Forbidden" } }
+      }
+    },
+    "/api/v1/reviews/admin/{id}": {
+      "delete": {
+        "tags": ["Reviews"],
+        "summary": "Admin: remove an abusive or fraudulent review",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Removed review" }, "403": { "$ref": "#/components/responses/Forbidden" }, "404": { "$ref": "#/components/responses/NotFound" } }
       }
     },
     "/api/v1/reviews/{id}": {
@@ -637,6 +697,13 @@
         "tags": ["Analytics"],
         "summary": "Approved seller: own listings/orders/revenue/rating metrics",
         "responses": { "200": { "description": "Seller metrics" }, "403": { "$ref": "#/components/responses/Forbidden" } }
+      }
+    },
+    "/api/v1/analytics/user/overview": {
+      "get": {
+        "tags": ["Analytics"],
+        "summary": "Buyer: dashboard overview (orders, spend, wishlist, recent activity)",
+        "responses": { "200": { "description": "User metrics" }, "401": { "$ref": "#/components/responses/Unauthorized" } }
       }
     },
     "/api/v1/ai/ask": {

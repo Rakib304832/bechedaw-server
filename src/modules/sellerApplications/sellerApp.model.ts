@@ -8,6 +8,8 @@ export interface ISellerApplication extends Document {
   businessDescription: string;
   nidOrDocument: string;
   status: SellerApplicationStatus;
+  reviewedBy?: Types.ObjectId;
+  reviewedAt?: Date;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -29,6 +31,8 @@ const sellerApplicationSchema = new Schema<ISellerApplication>(
       default: "pending",
       index: true,
     },
+    reviewedBy: { type: Schema.Types.ObjectId, ref: "User" },
+    reviewedAt: { type: Date },
   },
   { timestamps: true }
 );

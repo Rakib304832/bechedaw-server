@@ -2,12 +2,18 @@
 import { sendSuccess } from "../../utils/apiResponse";
 import {
   createReview,
+  deleteReview,
   getReviewById,
+  listAllReviews,
   listListingReviews,
   listMyReviews,
   listSellerReviews,
 } from "./review.service";
-import { ReviewCreateBody, ReviewListQuery } from "./review.validator";
+import {
+  ReviewAdminQuery,
+  ReviewCreateBody,
+  ReviewListQuery,
+} from "./review.validator";
 
 export const create = async (req: Request, res: Response) => {
   const review = await createReview(
@@ -39,6 +45,18 @@ export const listingReviews = async (req: Request, res: Response) => {
     req.query as unknown as ReviewListQuery
   );
   return sendSuccess(res, result, "Listing reviews retrieved");
+};
+
+export const adminReviews = async (req: Request, res: Response) => {
+  const result = await listAllReviews(
+    req.query as unknown as ReviewAdminQuery
+  );
+  return sendSuccess(res, result, "All reviews retrieved");
+};
+
+export const adminDeleteReview = async (req: Request, res: Response) => {
+  const review = await deleteReview(req.params.id as string);
+  return sendSuccess(res, review, "Review removed");
 };
 
 export const getById = async (req: Request, res: Response) => {

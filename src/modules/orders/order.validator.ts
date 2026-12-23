@@ -23,6 +23,10 @@ export const orderListQuerySchema = z.object({
     .enum(["pending", "confirmed", "shipped", "delivered", "cancelled", "refunded"])
     .optional(),
   paymentStatus: z.enum(["unpaid", "paid", "failed", "refunded"]).optional(),
+  // Admin-only filters: order id / buyer / seller search and a date range.
+  search: z.string().trim().max(100).optional(),
+  dateFrom: z.coerce.date().optional(),
+  dateTo: z.coerce.date().optional(),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(50).default(12),
 });

@@ -93,7 +93,8 @@ export const listApplications = async (query: SellerAppQuery) => {
 
 const decideApplication = async (
   applicationId: string,
-  decision: "approved" | "rejected"
+  decision: "approved" | "rejected",
+  reviewerId?: string
 ) => {
   const application = await SellerApplication.findById(applicationId);
   if (!application) throw new AppError("Application not found", 404);
@@ -105,11 +106,17 @@ const decideApplication = async (
   }
 
   application.status = decision;
+  if (reviewerId) {
+    application.reviewedBy = new Types.ObjectId(reviewerId);
+    application.reviewedAt = new Date();
+  }
   await application.save();
 
   const user = await User.findById(application.userId);
   if (user && !user.isBanned) {
-    user.role = "seller";
+    // Approved sellers keep the seller role; rejected applicants stay buyers
+    // (the brief requires role = user after a rejection).
+    user.role = decision === "approved" ? "seller" : "user";
     user.sellerStatus = decision;
     await user.save();
   }
@@ -128,8 +135,8 @@ const decideApplication = async (
   return application;
 };
 
-export const approveApplication = (applicationId: string) =>
-  decideApplication(applicationId, "approved");
+export const approveApplication = (applicationId: string, reviewerId?: string) =>
+  decideApplication(applicationId, "approved", reviewerId);
 
-export const rejectApplication = (applicationId: string) =>
-  decideApplication(applicationId, "rejected");
+export const rejectApplication = (applicationId: string, reviewerId?: string) =>
+  decideApplication(applicationId, "rejected", reviewerId);

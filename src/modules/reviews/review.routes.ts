@@ -1,7 +1,9 @@
 ﻿import { Router } from "express";
-import { requireAuth } from "../../middlewares/auth.middleware";
+import { requireAuth, requireRole } from "../../middlewares/auth.middleware";
 import { validateRequest } from "../../middlewares/validate.middleware";
 import {
+  adminDeleteReview,
+  adminReviews,
   create,
   getById,
   listingReviews,
@@ -10,6 +12,7 @@ import {
 } from "./review.controller";
 import {
   listingIdParamSchema,
+  reviewAdminQuerySchema,
   reviewCreateSchema,
   reviewIdParamSchema,
   reviewListQuerySchema,
@@ -30,6 +33,22 @@ router.get(
   validateRequest({ params: listingIdParamSchema, query: reviewListQuerySchema }),
   listingReviews
 );
+// Admin review moderation
+router.get(
+  "/admin/all",
+  requireAuth,
+  requireRole("admin"),
+  validateRequest({ query: reviewAdminQuerySchema }),
+  adminReviews
+);
+router.delete(
+  "/admin/:id",
+  requireAuth,
+  requireRole("admin"),
+  validateRequest({ params: reviewIdParamSchema }),
+  adminDeleteReview
+);
+
 router.get("/:id", validateRequest({ params: reviewIdParamSchema }), getById);
 
 export default router;

@@ -1,8 +1,10 @@
 ﻿import crypto from "crypto";
+import { Types } from "mongoose";
 import Stripe from "stripe";
 import { env } from "../../config/env";
 import { AppError } from "../../utils/appError";
 import { buildPaginationMeta, parsePagination } from "../../utils/pagination";
+import { Listing } from "../listings/listing.model";
 import { Order } from "../orders/order.model";
 import { sendNotification } from "../notifications/notification.service";
 import { Payment } from "./payment.model";
@@ -24,6 +26,39 @@ const assertStripe = () => {
 
 const makeTxnId = (prefix: string) => `${prefix}_${crypto.randomUUID()}`;
 
+const serverUrl = () => env.BETTER_AUTH_URL || `http://localhost:${env.PORT}`;
+
+// SSLCommerz uses separate sandbox and live hosts.
+const sslcommerzBase = () =>
+  env.NODE_ENV === "production"
+    ? "https://securepay.sslcommerz.com"
+    : "https://sandbox.sslcommerz.com";
+
+const assertSslcommerz = () => {
+  if (!env.SSLCOMMERZ_STORE_ID || !env.SSLCOMMERZ_STORE_PASS) {
+    throw new AppError(
+      "SSLCommerz is not configured. Set SSLCOMMERZ_STORE_ID and SSLCOMMERZ_STORE_PASS.",
+      503
+    );
+  }
+  return {
+    storeId: env.SSLCOMMERZ_STORE_ID,
+    storePass: env.SSLCOMMERZ_STORE_PASS,
+  };
+};
+
+const assertNoActivePayment = async (orderId: Types.ObjectId) => {
+  const paid = await Payment.findOne({ orderId, status: "paid" }).lean();
+  if (paid) throw new AppError("Order is already paid", 409);
+  const pending = await Payment.findOne({ orderId, status: "pending" }).lean();
+  if (pending) {
+    throw new AppError(
+      "A payment is already pending for this order. Complete it or wait for it to expire.",
+      409
+    );
+  }
+};
+
 export const initiateStripePayment = async (
   buyerId: string,
   body: PaymentInitiateBody
@@ -40,6 +75,7 @@ export const initiateStripePayment = async (
   if (["cancelled", "refunded"].includes(order.status)) {
     throw new AppError("Cannot pay for a cancelled/refunded order", 400);
   }
+  await assertNoActivePayment(order._id);
 
   const intent = await s.paymentIntents.create({
     amount: Math.round(order.amount * 100),
@@ -71,22 +107,22 @@ export const initiateSslcommerzPayment = async (
   buyerId: string,
   body: PaymentInitiateBody
 ) => {
-  if (!env.SSLCOMMERZ_STORE_ID || !env.SSLCOMMERZ_STORE_PASS) {
-    throw new AppError(
-      "SSLCommerz is not configured. Set SSLCOMMERZ_STORE_ID and SSLCOMMERZ_STORE_PASS.",
-      503
-    );
-  }
+  const { storeId, storePass } = assertSslcommerz();
 
-  const order = await Order.findById(body.orderId).populate("buyerId", "name email");
+  const order = await Order.findById(body.orderId)
+    .populate("buyerId", "name email phone")
+    .populate("listingId", "title");
   if (!order) throw new AppError("Order not found", 404);
-  if (order.buyerId._id?.toString?.() !== buyerId && order.buyerId.toString() !== buyerId) {
+  const buyer = order.buyerId as any;
+  const buyerObjectId = String(buyer?._id ?? buyer);
+  if (buyerObjectId !== buyerId) {
     throw new AppError("You are not allowed to pay for this order", 403);
   }
   if (order.paymentStatus === "paid") throw new AppError("Order is already paid", 409);
   if (["cancelled", "refunded"].includes(order.status)) {
     throw new AppError("Cannot pay for a cancelled/refunded order", 400);
   }
+  await assertNoActivePayment(order._id);
 
   const tranId = makeTxnId("ssl");
   const payment = await Payment.create({
@@ -98,74 +134,133 @@ export const initiateSslcommerzPayment = async (
     gatewayResponse: { initiated: true },
   });
 
-  // Return initiation payload; actual redirect URL is created by the client-side
-  // integration or a dedicated gateway call in a deployed environment.
+  const listing = order.listingId as any;
+  const form = new URLSearchParams({
+    store_id: storeId,
+    store_passwd: storePass,
+    total_amount: order.amount.toFixed(2),
+    currency: "BDT",
+    tran_id: tranId,
+    success_url: `${env.CLIENT_URL}/payment/success?orderId=${order._id}`,
+    fail_url: `${env.CLIENT_URL}/payment/fail?orderId=${order._id}`,
+    cancel_url: `${env.CLIENT_URL}/payment/cancel?orderId=${order._id}`,
+    ipn_url: `${serverUrl()}/api/v1/payments/sslcommerz/ipn`,
+    shipping_method: "NO",
+    product_name: listing?.title ?? "Bechedaw order",
+    product_category: "Marketplace",
+    product_profile: "general",
+    cus_name: buyer?.name ?? "Bechedaw Buyer",
+    cus_email: buyer?.email ?? "buyer@bechedaw.com",
+    cus_add1: "N/A",
+    cus_city: "Dhaka",
+    cus_postcode: "1000",
+    cus_country: "Bangladesh",
+    cus_phone: buyer?.phone ?? "01700000000",
+  });
+
+  let gateway: Record<string, any> = {};
+  try {
+    const response = await fetch(`${sslcommerzBase()}/gwprocess/v4/api.php`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: form,
+    });
+    gateway = (await response.json()) as Record<string, any>;
+    if (!response.ok || gateway.status !== "SUCCESS" || !gateway.GatewayPageURL) {
+      throw new Error(
+        gateway.failedreason || `Gateway responded with ${response.status}`
+      );
+    }
+  } catch (error) {
+    await Payment.updateOne(
+      { _id: payment._id },
+      { status: "failed", gatewayResponse: gateway }
+    );
+    const message = error instanceof Error ? error.message : "Unknown gateway error";
+    throw new AppError(`SSLCommerz initiation failed: ${message}`, 502);
+  }
+
+  await Payment.updateOne(
+    { _id: payment._id },
+    { gatewayResponse: gateway }
+  );
+
   return {
     payment,
     transactionId: tranId,
     gateway: "sslcommerz",
-    message:
-      "SSLCommerz payment record created. Complete the gateway redirect using these credentials on the client/integration layer.",
+    gatewayUrl: gateway.GatewayPageURL as string,
   };
 };
 
-const markPaid = async (orderId: string, transactionId: string, gatewayResponse: unknown) => {
-  const payment = await Payment.findOneAndUpdate(
-    { transactionId },
-    { status: "paid", gatewayResponse },
+const markPaid = async (transactionId: string, gatewayResponse: unknown) => {
+  const payment = await Payment.findOne({ transactionId });
+  if (!payment) return null;
+  if (payment.status === "paid") return payment;
+
+  try {
+    payment.status = "paid";
+    payment.gatewayResponse = gatewayResponse as Record<string, unknown>;
+    await payment.save();
+  } catch (error: any) {
+    // Unique partial index: another payment already settled this order.
+    if (error?.code === 11000) {
+      await Payment.updateOne(
+        { _id: payment._id },
+        {
+          status: "failed",
+          gatewayResponse: { duplicatePaymentForOrder: true },
+        }
+      );
+      return null;
+    }
+    throw error;
+  }
+
+  // Atomic claim: only the first successful payment can confirm the order.
+  const order = await Order.findOneAndUpdate(
+    { _id: payment.orderId, paymentStatus: { $ne: "paid" } },
+    { paymentStatus: "paid", status: "confirmed" },
     { new: true }
   );
-  if (payment) {
-    const order = await Order.findByIdAndUpdate(
-      payment.orderId,
-      { paymentStatus: "paid", status: "confirmed" },
-      { new: true }
+
+  if (!order) {
+    await Payment.updateOne(
+      { _id: payment._id },
+      {
+        status: "failed",
+        gatewayResponse: { duplicatePaymentForOrder: true },
+      }
     );
-    if (order) {
-      void sendNotification({
-        userId: order.buyerId.toString(),
-        type: "payment",
-        title: "Payment confirmed",
-        body: `Payment of ${order.amount} BDT was confirmed.`,
-        entityId: payment._id,
-      }).catch(() => undefined);
-    }
-    return payment;
+    return null;
   }
-  // Fallback: locate by order
-  const fallback = await Payment.findOneAndUpdate(
-    { orderId, status: "pending" },
-    { status: "paid", transactionId, gatewayResponse },
-    { new: true }
+
+  // Invalidate any other pending attempts for the same order.
+  await Payment.updateMany(
+    { orderId: payment.orderId, _id: { $ne: payment._id }, status: "pending" },
+    { $set: { status: "failed", "gatewayResponse.supersededBy": transactionId } }
   );
-  if (fallback) {
-    const order = await Order.findByIdAndUpdate(
-      fallback.orderId,
-      { paymentStatus: "paid", status: "confirmed" },
-      { new: true }
-    );
-    if (order) {
-      void sendNotification({
-        userId: order.buyerId.toString(),
-        type: "payment",
-        title: "Payment confirmed",
-        body: `Payment of ${order.amount} BDT was confirmed.`,
-        entityId: fallback._id,
-      }).catch(() => undefined);
-    }
-  }
-  return fallback;
+
+  void sendNotification({
+    userId: order.buyerId.toString(),
+    type: "payment",
+    title: "Payment confirmed",
+    body: `Payment of ${order.amount} BDT was confirmed.`,
+    entityId: payment._id,
+  }).catch(() => undefined);
+
+  return payment;
 };
 
 const markFailed = async (transactionId: string, gatewayResponse: unknown) => {
   const payment = await Payment.findOneAndUpdate(
-    { transactionId },
+    { transactionId, status: "pending" },
     { status: "failed", gatewayResponse },
     { new: true }
   );
   if (payment) {
-    const order = await Order.findByIdAndUpdate(
-      payment.orderId,
+    const order = await Order.findOneAndUpdate(
+      { _id: payment.orderId, paymentStatus: { $ne: "paid" } },
       { paymentStatus: "failed" },
       { new: true }
     );
@@ -198,7 +293,7 @@ export const handleStripeWebhook = async (rawBody: Buffer, signature?: string) =
 
   if (event.type === "payment_intent.succeeded") {
     const pi = event.data.object as Stripe.PaymentIntent;
-    await markPaid(pi.metadata?.orderId ?? "", pi.id, pi);
+    await markPaid(pi.id, pi);
   } else if (event.type === "payment_intent.payment_failed") {
     const pi = event.data.object as Stripe.PaymentIntent;
     await markFailed(pi.id, pi);
@@ -207,26 +302,64 @@ export const handleStripeWebhook = async (rawBody: Buffer, signature?: string) =
   return { received: true, type: event.type };
 };
 
+const validateSslcommerzPayment = async (valId: string) => {
+  const { storeId, storePass } = assertSslcommerz();
+  const params = new URLSearchParams({
+    val_id: valId,
+    store_id: storeId,
+    store_passwd: storePass,
+    format: "json",
+    v: "1",
+  });
+  const response = await fetch(
+    `${sslcommerzBase()}/validator/api/validationserverAPI.php?${params.toString()}`
+  );
+  if (!response.ok) {
+    throw new AppError("SSLCommerz validation request failed", 502);
+  }
+  return (await response.json()) as Record<string, any>;
+};
+
 // SSLCommerz sends IPN/validation as form-encoded or JSON depending on integration.
 export const handleSslcommerzIpn = async (payload: Record<string, unknown>) => {
   const tranId = String(payload.tran_id ?? "");
   const status = String(payload.status ?? "").toUpperCase();
-  const orderId = String(payload.value_a ?? payload.order_id ?? ""); // pass orderId as value_a if desired
-
   if (!tranId) throw new AppError("Missing tran_id", 400);
 
-  // Basic verification: store_id must match when configured.
-  if (env.SSLCOMMERZ_STORE_ID && payload.store_id && String(payload.store_id) !== env.SSLCOMMERZ_STORE_ID) {
+  if (
+    env.SSLCOMMERZ_STORE_ID &&
+    payload.store_id &&
+    String(payload.store_id) !== env.SSLCOMMERZ_STORE_ID
+  ) {
     throw new AppError("Invalid store_id", 400);
   }
 
-  if (["VALID", "VALIDATED", "SUCCESS"].includes(status)) {
-    await markPaid(orderId, tranId, payload);
-    // Also confirm the order
-    const payment = await Payment.findOne({ transactionId: tranId });
-    if (payment) {
-      await Order.findByIdAndUpdate(payment.orderId, { paymentStatus: "paid", status: "confirmed" });
+  const payment = await Payment.findOne({ transactionId: tranId });
+  // Unknown transaction: acknowledge so the gateway does not retry forever.
+  if (!payment) return { received: true, status: "ignored" };
+  if (payment.status === "paid") return { received: true, status: "paid" };
+
+  if (["VALID", "VALIDATED"].includes(status)) {
+    const valId = String(payload.val_id ?? "");
+    if (!valId) throw new AppError("Missing val_id for validation", 400);
+
+    // Never trust the IPN body: verify with the gateway validation API.
+    const validation = await validateSslcommerzPayment(valId);
+    const validatedStatus = String(validation.status ?? "").toUpperCase();
+    if (!["VALID", "VALIDATED"].includes(validatedStatus)) {
+      throw new AppError("SSLCommerz payment could not be validated", 400);
     }
+    if (validation.tran_id && String(validation.tran_id) !== tranId) {
+      throw new AppError("SSLCommerz transaction mismatch", 400);
+    }
+    if (String(validation.currency ?? "BDT").toUpperCase() !== "BDT") {
+      throw new AppError("SSLCommerz currency mismatch", 400);
+    }
+    if (Number(validation.amount) + 0.01 < payment.amount) {
+      throw new AppError("SSLCommerz amount mismatch", 400);
+    }
+
+    await markPaid(tranId, { ...payload, validation });
     return { received: true, status: "paid" };
   }
 
@@ -236,7 +369,7 @@ export const handleSslcommerzIpn = async (payload: Record<string, unknown>) => {
   }
 
   // Pending/other: record but don't flip order
-  await Payment.findOneAndUpdate({ transactionId: tranId }, { gatewayResponse: payload });
+  await Payment.updateOne({ transactionId: tranId }, { gatewayResponse: payload });
   return { received: true, status: status.toLowerCase() || "pending" };
 };
 
@@ -262,6 +395,38 @@ export const listMyPayments = async (buyerId: string, query: PaymentListQuery) =
   return { items, pagination: buildPaginationMeta(total, pg) };
 };
 
+export const listSellerPayments = async (
+  sellerId: string,
+  query: PaymentListQuery
+) => {
+  // Payments for orders received by this seller.
+  const orders = await Order.find({ sellerId }).select("_id").lean();
+  const orderIds = orders.map((o) => o._id);
+  const filter: Record<string, unknown> = { orderId: { $in: orderIds } };
+  if (query.status) filter.status = query.status;
+  if (query.method) filter.method = query.method;
+
+  const pg = parsePagination(query.page, query.limit);
+  const [items, total] = await Promise.all([
+    Payment.find(filter)
+      .sort({ createdAt: -1 })
+      .skip(pg.skip)
+      .limit(pg.limit)
+      .populate({
+        path: "orderId",
+        select: "amount status paymentStatus buyerId listingId",
+        populate: [
+          { path: "buyerId", select: "name email" },
+          { path: "listingId", select: "title" },
+        ],
+      })
+      .lean(),
+    Payment.countDocuments(filter),
+  ]);
+
+  return { items, pagination: buildPaginationMeta(total, pg) };
+};
+
 export const listAllPayments = async (query: PaymentListQuery) => {
   const filter: Record<string, unknown> = {};
   if (query.status) filter.status = query.status;
@@ -273,7 +438,14 @@ export const listAllPayments = async (query: PaymentListQuery) => {
       .sort({ createdAt: -1 })
       .skip(pg.skip)
       .limit(pg.limit)
-      .populate("orderId", "amount status paymentStatus buyerId sellerId")
+      .populate({
+        path: "orderId",
+        select: "amount status paymentStatus buyerId sellerId",
+        populate: [
+          { path: "buyerId", select: "name email" },
+          { path: "sellerId", select: "name businessName" },
+        ],
+      })
       .lean(),
     Payment.countDocuments(filter),
   ]);
@@ -294,4 +466,50 @@ export const getPaymentById = async (
     throw new AppError("You are not allowed to view this payment", 403);
   }
   return payment;
+};
+
+/**
+ * Admin refund. Stripe refunds are sent to the gateway; SSLCommerz refunds are
+ * recorded for manual processing (the sandbox has no refund API).
+ */
+export const refundPayment = async (id: string) => {
+  const payment = await Payment.findById(id);
+  if (!payment) throw new AppError("Payment not found", 404);
+  if (payment.status !== "paid") {
+    throw new AppError("Only paid payments can be refunded", 400);
+  }
+
+  if (payment.method === "stripe") {
+    const s = assertStripe();
+    await s.refunds.create({ payment_intent: payment.transactionId });
+  }
+
+  payment.status = "refunded";
+  payment.gatewayResponse = {
+    ...payment.gatewayResponse,
+    refundedAt: new Date().toISOString(),
+    refundNote:
+      payment.method === "stripe"
+        ? "Refunded through Stripe"
+        : "Marked refunded manually; process in the SSLCommerz merchant panel",
+  };
+  await payment.save();
+
+  const order = await Order.findByIdAndUpdate(
+    payment.orderId,
+    { paymentStatus: "refunded", status: "refunded" },
+    { new: true }
+  );
+  if (order) {
+    await Listing.updateOne({ _id: order.listingId }, { status: "active" });
+    void sendNotification({
+      userId: order.buyerId.toString(),
+      type: "payment",
+      title: "Payment refunded",
+      body: `A refund of ${payment.amount} BDT was issued for your order.`,
+      entityId: payment._id,
+    }).catch(() => undefined);
+  }
+
+  return payment.toObject();
 };

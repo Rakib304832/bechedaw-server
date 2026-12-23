@@ -1,10 +1,18 @@
 ﻿import { Types } from "mongoose";
 import { AppError } from "../../utils/appError";
-import { buildPaginationMeta, parsePagination } from "../../utils/pagination";
+import {
+  buildPaginationMeta,
+  escapeRegex,
+  parsePagination,
+} from "../../utils/pagination";
 import { Order } from "../orders/order.model";
 import { sendNotification } from "../notifications/notification.service";
 import { Review } from "./review.model";
-import { ReviewCreateBody, ReviewListQuery } from "./review.validator";
+import {
+  ReviewAdminQuery,
+  ReviewCreateBody,
+  ReviewListQuery,
+} from "./review.validator";
 
 export const createReview = async (reviewerId: string, body: ReviewCreateBody) => {
   const order = await Order.findById(body.orderId);
@@ -92,6 +100,38 @@ export const listListingReviews = async (listingId: string, query: ReviewListQue
 
 export const listMyReviews = async (reviewerId: string, query: ReviewListQuery) => {
   return listReviews({ reviewerId: new Types.ObjectId(reviewerId) }, query);
+};
+
+export const listAllReviews = async (query: ReviewAdminQuery) => {
+  const filter: Record<string, unknown> = {};
+  if (query.rating) filter.rating = query.rating;
+  if (query.sellerId) filter.sellerId = new Types.ObjectId(query.sellerId);
+  if (query.listingId) filter.listingId = new Types.ObjectId(query.listingId);
+  if (query.search) {
+    filter.comment = new RegExp(escapeRegex(query.search), "i");
+  }
+
+  const pg = parsePagination(query.page, query.limit);
+  const [items, total] = await Promise.all([
+    Review.find(filter)
+      .sort({ createdAt: -1 })
+      .skip(pg.skip)
+      .limit(pg.limit)
+      .populate("reviewerId", "name email avatar")
+      .populate("sellerId", "name businessName")
+      .populate("listingId", "title")
+      .populate("orderId", "amount status")
+      .lean(),
+    Review.countDocuments(filter),
+  ]);
+
+  return { items, pagination: buildPaginationMeta(total, pg) };
+};
+
+export const deleteReview = async (id: string) => {
+  const review = await Review.findByIdAndDelete(id).lean();
+  if (!review) throw new AppError("Review not found", 404);
+  return review;
 };
 
 export const getReviewById = async (id: string) => {

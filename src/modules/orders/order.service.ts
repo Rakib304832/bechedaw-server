@@ -1,7 +1,12 @@
 ﻿import { Types } from "mongoose";
 import { AppError } from "../../utils/appError";
-import { buildPaginationMeta, parsePagination } from "../../utils/pagination";
+import {
+  buildPaginationMeta,
+  escapeRegex,
+  parsePagination,
+} from "../../utils/pagination";
 import { Listing } from "../listings/listing.model";
+import { User } from "../users/user.model";
 import { sendNotification } from "../notifications/notification.service";
 import { Order } from "./order.model";
 import {
@@ -21,7 +26,7 @@ const canViewOrder = (actor: Actor, order: { buyerId: unknown; sellerId: unknown
 
 export const createOrder = async (buyerId: string, body: OrderCreateBody) => {
   const listing = await Listing.findById(body.listingId);
-  if (!listing) throw new AppError("Listing not found", 404);
+  if (!listing || listing.isDeleted) throw new AppError("Listing not found", 404);
   if (!["approved", "active"].includes(listing.status)) {
     throw new AppError("Listing is not available for purchase", 400);
   }
@@ -105,6 +110,30 @@ export const listAllOrders = async (query: OrderListQuery) => {
   const filter: Record<string, unknown> = {};
   if (query.status) filter.status = query.status;
   if (query.paymentStatus) filter.paymentStatus = query.paymentStatus;
+
+  if (query.dateFrom || query.dateTo) {
+    filter.createdAt = {
+      ...(query.dateFrom ? { $gte: query.dateFrom } : {}),
+      ...(query.dateTo ? { $lte: query.dateTo } : {}),
+    };
+  }
+
+  if (query.search) {
+    const or: Record<string, unknown>[] = [];
+    if (/^[a-f\d]{24}$/i.test(query.search)) {
+      or.push({ _id: new Types.ObjectId(query.search) });
+    }
+    const rx = new RegExp(escapeRegex(query.search), "i");
+    const matchingUsers = await User.find({ $or: [{ name: rx }, { email: rx }] })
+      .select("_id")
+      .limit(50)
+      .lean();
+    const userIds = matchingUsers.map((u) => u._id);
+    if (userIds.length > 0) {
+      or.push({ buyerId: { $in: userIds } }, { sellerId: { $in: userIds } });
+    }
+    if (or.length > 0) filter.$or = or;
+  }
 
   const pg = parsePagination(query.page, query.limit);
   const [items, total] = await Promise.all([

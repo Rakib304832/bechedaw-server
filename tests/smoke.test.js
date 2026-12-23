@@ -38,12 +38,27 @@ test("protected routes return 401 JSON without token", async () => {
     "/api/v1/users/me/profile",
     "/api/v1/notifications",
     "/api/v1/conversations",
+    "/api/v1/reviews/admin/all",
+    "/api/v1/payments/seller",
+    "/api/v1/analytics/user/overview",
   ]) {
     const res = await fetch(url + path);
     assert.equal(res.status, 401, path);
     const body = await res.json();
     assert.equal(body.success, false);
     assert.equal(body.message, "Authentication required");
+  }
+});
+
+test("admin-only mutations return 401 without token", async () => {
+  const url = await setup();
+  for (const [method, path] of [
+    ["PATCH", "/api/v1/users/6650f1a2b3c4d5e6f7a8b9c0/verify"],
+    ["PATCH", "/api/v1/users/6650f1a2b3c4d5e6f7a8b9c0/promote-seller"],
+    ["POST", "/api/v1/payments/6650f1a2b3c4d5e6f7a8b9c0/refund"],
+  ]) {
+    const res = await fetch(url + path, { method });
+    assert.equal(res.status, 401, path);
   }
 });
 
@@ -69,6 +84,26 @@ test("invalid register payload returns 400 validation JSON", async () => {
   const body = await res.json();
   assert.equal(body.success, false);
   assert.match(body.message, /^Validation failed/);
+});
+
+test("password without uppercase or lowercase returns 400", async () => {
+  const url = await setup();
+  for (const password of ["alllowercase", "ALLUPPERCASE"]) {
+    const res = await fetch(url + "/api/v1/auth/register", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: "Test User",
+        email: "test@example.com",
+        password,
+        intent: "buy",
+      }),
+    });
+    assert.equal(res.status, 400);
+    const body = await res.json();
+    assert.equal(body.success, false);
+    assert.match(JSON.stringify(body.error), /uppercase|lowercase/);
+  }
 });
 
 test("unknown route returns 404 JSON", async () => {
