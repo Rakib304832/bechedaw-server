@@ -6,10 +6,12 @@ import { toNodeHandler } from "better-auth/node";
 import { getAuth } from "./config/better-auth";
 import { env } from "./config/env";
 import { errorHandler, notFoundHandler } from "./middlewares/error.middleware";
+import { rateLimit } from "./middlewares/rateLimit.middleware";
 import aiRoutes from "./modules/ai/ai.routes";
 import analyticsRoutes from "./modules/analytics/analytics.routes";
 import authRoutes from "./modules/auth/auth.routes";
 import categoryRoutes from "./modules/categories/category.routes";
+import healthRoutes from "./modules/health/health.routes";
 import listingRoutes from "./modules/listings/listing.routes";
 import orderRoutes from "./modules/orders/order.routes";
 import paymentRoutes from "./modules/payments/payment.routes";
@@ -25,6 +27,7 @@ const CUSTOM_AUTH_ROUTES = new Set([
 
 export const createApp = (): Application => {
   const app = express();
+  app.disable("x-powered-by");
 
   app.use(
     cors({
@@ -57,17 +60,12 @@ export const createApp = (): Application => {
   });
   app.use(express.urlencoded({ extended: true }));
 
-  app.get("/health", (_req: Request, res: Response) => {
-    res.status(200).json({
-      success: true,
-      message: "Bechedaw API is running",
-      data: {
-        status: "ok",
-        timestamp: new Date().toISOString(),
-        environment: env.NODE_ENV,
-      },
-    });
-  });
+  // Sensitive endpoints: basic in-memory per-IP throttling.
+  const authLimiter = rateLimit(30, 15 * 60 * 1000); // 30 / 15 min
+  const aiLimiter = rateLimit(20, 60 * 1000); // 20 / min
+
+  app.use("/health", healthRoutes);
+  app.use("/api/v1/health", healthRoutes);
 
   app.get("/", (_req: Request, res: Response) => {
     res.status(200).json({
@@ -80,14 +78,18 @@ export const createApp = (): Application => {
     });
   });
 
+  // Apply auth rate limiting to custom register/login before the auth router.
+  app.post("/api/v1/auth/register", authLimiter);
+  app.post("/api/v1/auth/login", authLimiter);
   app.use("/api/v1/auth", authRoutes);
+
   app.use("/api/v1/categories", categoryRoutes);
   app.use("/api/v1/listings", listingRoutes);
   app.use("/api/v1/orders", orderRoutes);
   app.use("/api/v1/payments", paymentRoutes);
   app.use("/api/v1/seller-applications", sellerAppRoutes);
   app.use("/api/v1/reviews", reviewRoutes);
-  app.use("/api/v1/ai", aiRoutes);
+  app.use("/api/v1/ai", aiLimiter, aiRoutes);
   app.use("/api/v1/analytics", analyticsRoutes);
   app.use("/api/v1/users", userRoutes);
 

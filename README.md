@@ -16,7 +16,7 @@ Bechedaw.com backend API (marketplace platform) built with **Node.js, Express.js
 - [x] **Part 10** - Reviews (delivered-order one-review rule, seller/listing ratings summary)
 - [x] **Part 11** - Analytics (MongoDB aggregation) + Gemini AI marketplace assistant
 - [x] **Part 12** - User profile + wishlist + admin user management (ban/unban)
-- [ ] **Part 13+** - Final hardening/docs/polish
+- [x] **Part 13** - Final hardening (rate limiting, DB-aware health, graceful shutdown, docs)
 
 ## Stack
 
@@ -40,6 +40,7 @@ src/
     analytics/
     auth/
     categories/
+    health/
     listings/
     orders/
     payments/
@@ -83,15 +84,16 @@ AI env (Part 11): `GEMINI_API_KEY`.
 
 Base: `/api/v1`
 
-### Health
-- `GET /health`
+### Health (Part 13)
+- `GET /health` and `GET /api/v1/health` - API + MongoDB connection status
 
-### Auth (Part 5)
+### Auth (Part 5/13)
 - `POST /auth/register` - `{ name, email, password, intent: "buy"|"sell", businessName?, businessDescription? }`
   - `buy` -> `role=user`, `sellerStatus=none`
   - `sell` -> `role=seller`, `sellerStatus=pending`
 - `POST /auth/login` - `{ email, password }` -> returns JWT + user
 - `GET /auth/me` - Bearer JWT required
+- Register/login are rate-limited (30 attempts / 15 min / IP).
 
 ### Users (Part 12)
 - `GET /users/me/profile` - auth profile
@@ -155,8 +157,8 @@ Base: `/api/v1`
 - `GET /reviews/listing/:listingId` - public listing reviews + rating summary
 - `GET /reviews/:id` - public review detail
 
-### AI Assistant (Part 11)
-- `POST /ai/ask` - `{ question }` returns Gemini-generated marketplace answer with lightweight catalog context (categories + recent public listings). Returns `503` when `GEMINI_API_KEY` is not configured.
+### AI Assistant (Part 11/13)
+- `POST /ai/ask` - `{ question }` returns Gemini-generated marketplace answer with lightweight catalog context (categories + recent public listings). Returns `503` when `GEMINI_API_KEY` is not configured; rate-limited (20/min/IP).
 
 ### Analytics (Part 11)
 - `GET /analytics/admin/overview` - admin dashboard metrics (MongoDB aggregation): users/listings/orders by status, revenue, top sellers, recent orders
@@ -166,4 +168,5 @@ Base: `/api/v1`
 
 - API uses a consistent JSON envelope: `{ success, message, data }` (errors: `{ success: false, message, error? }`).
 - `GET /api/v1/auth/me`, order/payment protected routes return `401` JSON when token is missing/invalid.
+- Security: `helmet`, CORS restricted to `CLIENT_URL`, disabled `x-powered-by`, in-memory rate limiting, Stripe webhook signature verification.
 - `.env` is gitignored; never commit secrets.
