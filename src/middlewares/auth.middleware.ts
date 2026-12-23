@@ -32,7 +32,9 @@ export const requireAuth = async (
       return next(new AppError("Invalid or expired token", 401));
     }
 
-    const user = await User.findById(payload.sub);
+    // `.lean()` returns a plain object so `req.user` serializes as clean JSON
+    // (no Mongoose internals such as `$__`, `$isNew`, `_doc`).
+    const user = await User.findById(payload.sub).lean();
     if (!user) {
       return next(new AppError("Account not found", 401));
     }
@@ -40,7 +42,7 @@ export const requireAuth = async (
       return next(new AppError("Account is banned", 403));
     }
 
-    req.user = user;
+    req.user = user as unknown as IUser;
     next();
   } catch (error) {
     next(error);

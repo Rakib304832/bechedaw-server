@@ -84,13 +84,14 @@
       },
       "ShippingAddress": {
         "type": "object",
+        "required": ["fullName", "phone", "addressLine", "city"],
         "properties": {
-          "line1": { "type": "string" },
-          "line2": { "type": "string" },
-          "city": { "type": "string" },
-          "district": { "type": "string" },
-          "postalCode": { "type": "string" },
-          "country": { "type": "string", "default": "Bangladesh" }
+          "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+          "phone": { "type": "string", "minLength": 6, "maxLength": 30 },
+          "addressLine": { "type": "string", "minLength": 5, "maxLength": 300 },
+          "city": { "type": "string", "minLength": 2, "maxLength": 100 },
+          "postalCode": { "type": "string", "maxLength": 20 },
+          "country": { "type": "string", "maxLength": 100, "default": "Bangladesh" }
         }
       },
       "Listing": {
@@ -117,11 +118,10 @@
           "listingId": { "type": "string" },
           "buyerId": { "type": "string" },
           "sellerId": { "type": "string" },
-          "quantity": { "type": "integer" },
           "amount": { "type": "number", "description": "BDT" },
           "shippingAddress": { "$ref": "#/components/schemas/ShippingAddress" },
           "status": { "type": "string", "enum": ["pending", "confirmed", "shipped", "delivered", "cancelled", "refunded"] },
-          "paymentStatus": { "type": "string", "enum": ["pending", "paid", "failed", "refunded"] }
+          "paymentStatus": { "type": "string", "enum": ["unpaid", "paid", "failed", "refunded"] }
         }
       }
     },
@@ -410,7 +410,7 @@
       "post": {
         "tags": ["Orders"],
         "summary": "Create order for an approved/active listing (reserves listing, notifies seller)",
-        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["listingId", "shippingAddress"], "properties": { "listingId": { "type": "string" }, "quantity": { "type": "integer", "default": 1 }, "shippingAddress": { "$ref": "#/components/schemas/ShippingAddress" } } } } } },
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["listingId", "shippingAddress"], "properties": { "listingId": { "type": "string" }, "shippingAddress": { "$ref": "#/components/schemas/ShippingAddress" } } } } } },
         "responses": { "201": { "description": "Order created" }, "400": { "$ref": "#/components/responses/ValidationError" }, "409": { "description": "Listing unavailable" } }
       }
     },

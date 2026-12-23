@@ -47,6 +47,17 @@ test("protected routes return 401 JSON without token", async () => {
   }
 });
 
+test("malformed bearer token returns 401 JSON", async () => {
+  const url = await setup();
+  const res = await fetch(url + "/api/v1/auth/me", {
+    headers: { Authorization: "Bearer invalid.jwt.token" },
+  });
+  assert.equal(res.status, 401);
+  const body = await res.json();
+  assert.equal(body.success, false);
+  assert.equal(body.message, "Invalid or expired token");
+});
+
 test("invalid register payload returns 400 validation JSON", async () => {
   const url = await setup();
   const res = await fetch(url + "/api/v1/auth/register", {

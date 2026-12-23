@@ -119,35 +119,48 @@ const ALG_BY_CURVE: Record<string, string> = {
  * Verifies a BetterAuth-issued JWT using the JWKS stored by the JWT plugin.
  */
 export const verifyBearerToken = async (token: string) => {
-  const header = decodeProtectedHeader(token);
-  if (!header.kid) return null;
+  try {
+    const header = decodeProtectedHeader(token);
+    if (!header.kid) return null;
 
-  const db = mongoose.connection.db;
-  if (!db) return null;
+    const db = mongoose.connection.db;
+    if (!db) return null;
 
-  const keys = await db.collection("jwks").find().toArray();
-  const keyDoc = keys.find(
-    (doc) =>
-      doc.id === header.kid ||
-      (doc._id && doc._id.toString() === header.kid)
-  );
-  if (!keyDoc?.publicKey) return null;
+    // BetterAuth's mongodbAdapter with `usePlural: true` pluralizes `jwks` to `jwkss`.
+    // Check `jwkss` first, with `jwks` as a fallback for manual/custom setups.
+    const keys = await db.collection("jwkss").find().toArray();
+    const keyDoc =
+      keys.find(
+        (doc) =>
+          doc.id === header.kid ||
+          (doc._id && doc._id.toString() === header.kid)
+      ) ??
+      (await db.collection("jwks").find().toArray()).find(
+        (doc) =>
+          doc.id === header.kid ||
+          (doc._id && doc._id.toString() === header.kid)
+      );
+    if (!keyDoc?.publicKey) return null;
 
-  const jwk = JSON.parse(keyDoc.publicKey) as JWK;
-  const alg =
-    keyDoc.alg ||
-    (jwk.kty === "RSA"
-      ? "RS256"
-      : jwk.crv
-        ? ALG_BY_CURVE[jwk.crv]
-        : "EdDSA");
+    const jwk = JSON.parse(keyDoc.publicKey) as JWK;
+    const alg =
+      keyDoc.alg ||
+      (jwk.kty === "RSA"
+        ? "RS256"
+        : jwk.crv
+          ? ALG_BY_CURVE[jwk.crv]
+          : "EdDSA");
 
-  const publicKey = await importJWK(jwk, alg);
-  const { payload } = await jwtVerify(token, publicKey, {
-    issuer: "bechedaw-api",
-    audience: "bechedaw-client",
-    algorithms: [alg],
-  });
+    const publicKey = await importJWK(jwk, alg);
+    const { payload } = await jwtVerify(token, publicKey, {
+      issuer: "bechedaw-api",
+      audience: "bechedaw-client",
+      algorithms: [alg],
+    });
 
-  return payload;
+    return payload;
+  } catch {
+    // Malformed, tampered or expired tokens are treated as unauthenticated.
+    return null;
+  }
 };
