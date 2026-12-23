@@ -1,0 +1,171 @@
+﻿import { Types } from "mongoose";
+import { AppError } from "../../utils/appError";
+import { buildPaginationMeta, parsePagination } from "../../utils/pagination";
+import { Listing } from "../listings/listing.model";
+import { Order } from "./order.model";
+import {
+  OrderCreateBody,
+  OrderListQuery,
+  OrderStatusUpdateBody,
+} from "./order.validator";
+
+type Actor = { id: string; role: "admin" | "seller" | "user" };
+
+const canViewOrder = (actor: Actor, order: { buyerId: unknown; sellerId: unknown }) => {
+  if (actor.role === "admin") return true;
+  const buyer = String((order.buyerId as any)?._id ?? order.buyerId);
+  const seller = String((order.sellerId as any)?._id ?? order.sellerId);
+  return actor.id === buyer || actor.id === seller;
+};
+
+export const createOrder = async (buyerId: string, body: OrderCreateBody) => {
+  const listing = await Listing.findById(body.listingId);
+  if (!listing) throw new AppError("Listing not found", 404);
+  if (!["approved", "active"].includes(listing.status)) {
+    throw new AppError("Listing is not available for purchase", 400);
+  }
+  if (listing.sellerId.toString() === buyerId) {
+    throw new AppError("You cannot order your own listing", 400);
+  }
+
+  const order = await Order.create({
+    buyerId: new Types.ObjectId(buyerId),
+    sellerId: listing.sellerId,
+    listingId: listing._id,
+    amount: listing.price,
+    status: "pending",
+    paymentStatus: "unpaid",
+    shippingAddress: body.shippingAddress,
+  });
+
+  // Reserve the listing so it can't be double-ordered while pending/confirmed.
+  listing.status = "sold";
+  await listing.save();
+
+  return order;
+};
+
+export const listMyOrders = async (buyerId: string, query: OrderListQuery) => {
+  const filter: Record<string, unknown> = {
+    buyerId: new Types.ObjectId(buyerId),
+  };
+  if (query.status) filter.status = query.status;
+  if (query.paymentStatus) filter.paymentStatus = query.paymentStatus;
+
+  const pg = parsePagination(query.page, query.limit);
+  const [items, total] = await Promise.all([
+    Order.find(filter)
+      .sort({ createdAt: -1 })
+      .skip(pg.skip)
+      .limit(pg.limit)
+      .populate("listingId", "title price images")
+      .populate("sellerId", "name businessName")
+      .lean(),
+    Order.countDocuments(filter),
+  ]);
+
+  return { items, pagination: buildPaginationMeta(total, pg) };
+};
+
+export const listSellerOrders = async (
+  sellerId: string,
+  query: OrderListQuery
+) => {
+  const filter: Record<string, unknown> = {
+    sellerId: new Types.ObjectId(sellerId),
+  };
+  if (query.status) filter.status = query.status;
+  if (query.paymentStatus) filter.paymentStatus = query.paymentStatus;
+
+  const pg = parsePagination(query.page, query.limit);
+  const [items, total] = await Promise.all([
+    Order.find(filter)
+      .sort({ createdAt: -1 })
+      .skip(pg.skip)
+      .limit(pg.limit)
+      .populate("listingId", "title price images")
+      .populate("buyerId", "name email phone")
+      .lean(),
+    Order.countDocuments(filter),
+  ]);
+
+  return { items, pagination: buildPaginationMeta(total, pg) };
+};
+
+export const listAllOrders = async (query: OrderListQuery) => {
+  const filter: Record<string, unknown> = {};
+  if (query.status) filter.status = query.status;
+  if (query.paymentStatus) filter.paymentStatus = query.paymentStatus;
+
+  const pg = parsePagination(query.page, query.limit);
+  const [items, total] = await Promise.all([
+    Order.find(filter)
+      .sort({ createdAt: -1 })
+      .skip(pg.skip)
+      .limit(pg.limit)
+      .populate("listingId", "title price")
+      .populate("buyerId", "name email")
+      .populate("sellerId", "name businessName")
+      .lean(),
+    Order.countDocuments(filter),
+  ]);
+
+  return { items, pagination: buildPaginationMeta(total, pg) };
+};
+
+export const getOrderById = async (id: string, actor: Actor) => {
+  const order = await Order.findById(id)
+    .populate("listingId", "title price images location")
+    .populate("buyerId", "name email phone")
+    .populate("sellerId", "name businessName")
+    .lean();
+  if (!order) throw new AppError("Order not found", 404);
+  if (!canViewOrder(actor, order)) {
+    throw new AppError("You are not allowed to view this order", 403);
+  }
+  return order;
+};
+
+const SELLER_TRANSITIONS: Record<string, string[]> = {
+  pending: ["confirmed", "cancelled"],
+  confirmed: ["shipped", "cancelled"],
+  shipped: ["delivered"],
+};
+
+export const updateOrderStatus = async (
+  id: string,
+  actor: Actor,
+  body: OrderStatusUpdateBody
+) => {
+  const order = await Order.findById(id);
+  if (!order) throw new AppError("Order not found", 404);
+
+  const isSeller = actor.role === "seller" && order.sellerId.toString() === actor.id;
+  const isAdmin = actor.role === "admin";
+  if (!isSeller && !isAdmin) {
+    throw new AppError("You are not allowed to update this order", 403);
+  }
+
+  if (isSeller && !isAdmin) {
+    const allowed = SELLER_TRANSITIONS[order.status] ?? [];
+    if (!allowed.includes(body.status)) {
+      throw new AppError(
+        `Seller cannot change order status from '${order.status}' to '${body.status}'`,
+        400
+      );
+    }
+  }
+
+  // If cancelled/refunded before delivery, release the listing back to active.
+  if (
+    ["cancelled", "refunded"].includes(body.status) &&
+    ["pending", "confirmed", "shipped"].includes(order.status)
+  ) {
+    await Listing.updateOne({ _id: order.listingId }, { status: "active" });
+  }
+
+  order.status = body.status as any;
+  if (body.status === "refunded") order.paymentStatus = "refunded";
+  await order.save();
+  return order;
+};

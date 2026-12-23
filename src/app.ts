@@ -9,6 +9,9 @@ import { errorHandler, notFoundHandler } from "./middlewares/error.middleware";
 import authRoutes from "./modules/auth/auth.routes";
 import categoryRoutes from "./modules/categories/category.routes";
 import listingRoutes from "./modules/listings/listing.routes";
+import orderRoutes from "./modules/orders/order.routes";
+import paymentRoutes from "./modules/payments/payment.routes";
+import sellerAppRoutes from "./modules/sellerApplications/sellerApp.routes";
 
 const CUSTOM_AUTH_ROUTES = new Set([
   "/api/v1/auth/register",
@@ -40,7 +43,14 @@ export const createApp = (): Application => {
     return toNodeHandler(getAuth())(req, res);
   });
 
-  app.use(express.json({ limit: "1mb" }));
+  // Stripe webhook must receive the raw body for signature verification.
+  app.use("/api/v1/payments/stripe/webhook", express.raw({ type: "application/json" }));
+
+  // Skip JSON parsing for Stripe webhook (raw body already captured above).
+  app.use((req: Request, res: Response, next) => {
+    if (req.originalUrl === "/api/v1/payments/stripe/webhook") return next();
+    return express.json({ limit: "1mb" })(req, res, next);
+  });
   app.use(express.urlencoded({ extended: true }));
 
   app.get("/health", (_req: Request, res: Response) => {
@@ -69,8 +79,9 @@ export const createApp = (): Application => {
   app.use("/api/v1/auth", authRoutes);
   app.use("/api/v1/categories", categoryRoutes);
   app.use("/api/v1/listings", listingRoutes);
-
-  // Other API routes will be mounted here in later parts.
+  app.use("/api/v1/orders", orderRoutes);
+  app.use("/api/v1/payments", paymentRoutes);
+  app.use("/api/v1/seller-applications", sellerAppRoutes);
 
   // 404 + global error handlers must be registered last.
   app.use(notFoundHandler);
