@@ -1,0 +1,21 @@
+﻿import { z } from "zod";
+
+const objectId = z.string().regex(/^[a-f\d]{24}$/i, "Invalid ObjectId");
+
+export const reviewCreateSchema = z.object({
+  orderId: objectId,
+  rating: z.coerce.number().int().min(1).max(5),
+  comment: z.string().trim().max(2000).optional(),
+});
+
+export const reviewListQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(50).default(12),
+});
+
+export const reviewIdParamSchema = z.object({ id: objectId });
+export const sellerIdParamSchema = z.object({ sellerId: objectId });
+export const listingIdParamSchema = z.object({ listingId: objectId });
+
+export type ReviewCreateBody = z.infer<typeof reviewCreateSchema>;
+export type ReviewListQuery = z.infer<typeof reviewListQuerySchema>;

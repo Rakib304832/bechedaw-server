@@ -1,0 +1,94 @@
+﻿import { Types } from "mongoose";
+import { AppError } from "../../utils/appError";
+import { buildPaginationMeta, parsePagination } from "../../utils/pagination";
+import { Order } from "../orders/order.model";
+import { Review } from "./review.model";
+import { ReviewCreateBody, ReviewListQuery } from "./review.validator";
+
+export const createReview = async (reviewerId: string, body: ReviewCreateBody) => {
+  const order = await Order.findById(body.orderId);
+  if (!order) throw new AppError("Order not found", 404);
+  if (order.buyerId.toString() !== reviewerId) {
+    throw new AppError("You can only review your own order", 403);
+  }
+  if (order.status !== "delivered") {
+    throw new AppError("You can only review a delivered order", 400);
+  }
+
+  const existing = await Review.findOne({ orderId: order._id }).lean();
+  if (existing) {
+    throw new AppError("This order has already been reviewed", 409);
+  }
+
+  try {
+    return await Review.create({
+      orderId: order._id,
+      reviewerId: new Types.ObjectId(reviewerId),
+      sellerId: order.sellerId,
+      listingId: order.listingId,
+      rating: body.rating,
+      comment: body.comment,
+    });
+  } catch (err: any) {
+    // Guard against race: unique index on orderId
+    if (err?.code === 11000) {
+      throw new AppError("This order has already been reviewed", 409);
+    }
+    throw err;
+  }
+};
+
+const listReviews = async (
+  filter: Record<string, unknown>,
+  query: ReviewListQuery
+) => {
+  const pg = parsePagination(query.page, query.limit);
+  const [items, total, stats] = await Promise.all([
+    Review.find(filter)
+      .sort({ createdAt: -1 })
+      .skip(pg.skip)
+      .limit(pg.limit)
+      .populate("reviewerId", "name avatar")
+      .populate("listingId", "title")
+      .lean(),
+    Review.countDocuments(filter),
+    Review.aggregate([
+      { $match: filter },
+      {
+        $group: {
+          _id: null,
+          averageRating: { $avg: "$rating" },
+          count: { $sum: 1 },
+        },
+      },
+    ]),
+  ]);
+
+  const summary = stats[0]
+    ? { averageRating: Number(stats[0].averageRating.toFixed(2)), count: stats[0].count }
+    : { averageRating: 0, count: 0 };
+
+  return { items, summary, pagination: buildPaginationMeta(total, pg) };
+};
+
+export const listSellerReviews = async (sellerId: string, query: ReviewListQuery) => {
+  return listReviews({ sellerId: new Types.ObjectId(sellerId) }, query);
+};
+
+export const listListingReviews = async (listingId: string, query: ReviewListQuery) => {
+  return listReviews({ listingId: new Types.ObjectId(listingId) }, query);
+};
+
+export const listMyReviews = async (reviewerId: string, query: ReviewListQuery) => {
+  return listReviews({ reviewerId: new Types.ObjectId(reviewerId) }, query);
+};
+
+export const getReviewById = async (id: string) => {
+  const review = await Review.findById(id)
+    .populate("reviewerId", "name avatar")
+    .populate("listingId", "title")
+    .populate("sellerId", "name businessName")
+    .lean();
+  if (!review) throw new AppError("Review not found", 404);
+  return review;
+};

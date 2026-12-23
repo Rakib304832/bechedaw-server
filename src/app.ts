@@ -6,11 +6,14 @@ import { toNodeHandler } from "better-auth/node";
 import { getAuth } from "./config/better-auth";
 import { env } from "./config/env";
 import { errorHandler, notFoundHandler } from "./middlewares/error.middleware";
+import aiRoutes from "./modules/ai/ai.routes";
+import analyticsRoutes from "./modules/analytics/analytics.routes";
 import authRoutes from "./modules/auth/auth.routes";
 import categoryRoutes from "./modules/categories/category.routes";
 import listingRoutes from "./modules/listings/listing.routes";
 import orderRoutes from "./modules/orders/order.routes";
 import paymentRoutes from "./modules/payments/payment.routes";
+import reviewRoutes from "./modules/reviews/review.routes";
 import sellerAppRoutes from "./modules/sellerApplications/sellerApp.routes";
 
 const CUSTOM_AUTH_ROUTES = new Set([
@@ -82,6 +85,9 @@ export const createApp = (): Application => {
   app.use("/api/v1/orders", orderRoutes);
   app.use("/api/v1/payments", paymentRoutes);
   app.use("/api/v1/seller-applications", sellerAppRoutes);
+  app.use("/api/v1/reviews", reviewRoutes);
+  app.use("/api/v1/ai", aiRoutes);
+  app.use("/api/v1/analytics", analyticsRoutes);
 
   // 404 + global error handlers must be registered last.
   app.use(notFoundHandler);

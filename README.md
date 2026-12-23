@@ -13,7 +13,9 @@ Bechedaw.com backend API (marketplace platform) built with **Node.js, Express.js
 - [x] **Part 7** - Seller applications + admin moderation (seller approval, listing moderation queue)
 - [x] **Part 8** - Orders lifecycle (create, buyer/seller/admin views, status transitions, shipping address)
 - [x] **Part 9** - Payments (Stripe PaymentIntent + webhook, SSLCommerz initiation + IPN verification flow)
-- [ ] **Part 10+** - Reviews, analytics, Gemini AI assistant, hardening
+- [x] **Part 10** - Reviews (delivered-order one-review rule, seller/listing ratings summary)
+- [x] **Part 11** - Analytics (MongoDB aggregation) + Gemini AI marketplace assistant
+- [ ] **Part 12+** - Final hardening/docs/polish
 
 ## Stack
 
@@ -22,6 +24,7 @@ Bechedaw.com backend API (marketplace platform) built with **Node.js, Express.js
 - BetterAuth (MongoDB adapter) + JWT bearer verification (`jose`)
 - Zod request validation
 - Stripe SDK (payments)
+- Google Gemini (`@google/generative-ai`)
 
 ## Project Structure
 
@@ -66,6 +69,8 @@ npm run dev
 See `.env.example`. Required: `DATABASE_URL`. Auth secrets (`BETTER_AUTH_SECRET`, `JWT_SECRET`) are required in production; dev-only fallbacks are used with a warning when missing.
 
 Payment env (Part 9): `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `SSLCOMMERZ_STORE_ID`, `SSLCOMMERZ_STORE_PASS`.
+
+AI env (Part 11): `GEMINI_API_KEY`.
 
 ## Demo Admin (seeded on startup)
 
@@ -131,6 +136,20 @@ Base: `/api/v1`
 - `GET /payments/mine` - buyer payment history
 - `GET /payments/admin/all` - admin payments
 - `GET /payments/:id` - buyer/seller/admin (owner-guarded)
+
+### Reviews (Part 10)
+- `POST /reviews` - auth buyer; only for own **delivered** order; **one review per order** (enforced by service + unique index)
+- `GET /reviews/mine` - auth buyer review history
+- `GET /reviews/seller/:sellerId` - public seller reviews + rating summary
+- `GET /reviews/listing/:listingId` - public listing reviews + rating summary
+- `GET /reviews/:id` - public review detail
+
+### AI Assistant (Part 11)
+- `POST /ai/ask` - `{ question }` returns Gemini-generated marketplace answer with lightweight catalog context (categories + recent public listings). Returns `503` when `GEMINI_API_KEY` is not configured.
+
+### Analytics (Part 11)
+- `GET /analytics/admin/overview` - admin dashboard metrics (MongoDB aggregation): users/listings/orders by status, revenue, top sellers, recent orders
+- `GET /analytics/seller/overview` - approved seller metrics: own listings/orders/revenue/review rating summary
 
 ## Notes
 
