@@ -50,6 +50,9 @@ export const errorHandler = (
     payload.stack = err.stack;
   }
 
-  console.error("[error]", err);
+  // Expected client errors are logged by morgan; only log unexpected server errors.
+  if (statusCode >= 500) {
+    console.error("[error]", err);
+  }
   res.status(statusCode).json(payload);
 };

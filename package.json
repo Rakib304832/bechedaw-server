@@ -1,4 +1,4 @@
-{
+﻿{
   "name": "bechedaw-server",
   "version": "1.0.0",
   "description": "Bechedaw.com backend API (Express + TypeScript + MongoDB)",
@@ -9,7 +9,8 @@
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
     "lint": "tsc --noEmit",
-    "test": "echo \"No tests configured yet\""
+    "seed:demo": "tsx src/config/seedDemo.ts",
+    "test": "npm run build && node --test tests/*.test.js"
   },
   "keywords": [
     "bechedaw",

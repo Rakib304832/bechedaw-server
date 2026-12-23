@@ -17,6 +17,8 @@ Bechedaw.com backend API (marketplace platform) built with **Node.js, Express.js
 - [x] **Part 11** - Analytics (MongoDB aggregation) + Gemini AI marketplace assistant
 - [x] **Part 12** - User profile + wishlist + admin user management (ban/unban)
 - [x] **Part 13** - Final hardening (rate limiting, DB-aware health, graceful shutdown, docs)
+- [x] **Part 14** - Buyer-seller messaging (conversations/messages/read receipts) + notifications
+- [x] **Part 15** - OpenAPI 3.0 docs, demo data seeder, automated smoke tests & GitHub Actions CI
 
 ## Stack
 
@@ -40,8 +42,11 @@ src/
     analytics/
     auth/
     categories/
+    docs/
     health/
     listings/
+    messaging/
+    notifications/
     orders/
     payments/
     reviews/
@@ -49,6 +54,11 @@ src/
     users/
   types/
   utils/
+docs/
+  openapi.json
+tests/
+  smoke.test.js
+.github/workflows/ci.yml
 ```
 
 ## Setup
@@ -65,6 +75,9 @@ npm run dev
 - `npm run typecheck` - TypeScript type check
 - `npm run build` - Compile to `dist/`
 - `npm start` - Run compiled server
+- `npm run seed:demo` - Idempotently seed demo admin, buyer, seller, 6 categories and 4 approved listings (requires `DATABASE_URL`)
+- `npm test` - Build and run Node.js smoke tests (`tests/smoke.test.js`)
+- CI: `.github/workflows/ci.yml` runs typecheck, build and tests on Node 20/22 for pushes and PRs to `main`
 
 ## Environment
 
@@ -74,13 +87,17 @@ Payment env (Part 9): `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `SSLCOMMERZ_
 
 AI env (Part 11): `GEMINI_API_KEY`.
 
-## Demo Admin (seeded on startup)
+## Demo Accounts
 
-- Email: `admin@bechedaw.demo`
-- Password: `demo123`
-- Override with `DEMO_ADMIN_EMAIL` / `DEMO_ADMIN_PASSWORD`
+- Admin (seeded on startup): `admin@bechedaw.demo` / `demo123`
+- Demo buyer, approved seller, categories and listings: `npm run seed:demo`
+  - `buyer@bechedaw.demo` and `seller@bechedaw.demo` use `DEMO_ADMIN_PASSWORD`
+- Override credentials with `DEMO_ADMIN_EMAIL` / `DEMO_ADMIN_PASSWORD`
 
-## API (implemented)
+## API Documentation (Part 15)
+
+- `GET /api/v1/docs` - Built-in HTML API explorer with search
+- `GET /api/v1/openapi.json` - OpenAPI 3.0.3 specification (`docs/openapi.json`)
 
 Base: `/api/v1`
 
@@ -163,6 +180,19 @@ Base: `/api/v1`
 ### Analytics (Part 11)
 - `GET /analytics/admin/overview` - admin dashboard metrics (MongoDB aggregation): users/listings/orders by status, revenue, top sellers, recent orders
 - `GET /analytics/seller/overview` - approved seller metrics: own listings/orders/revenue/review rating summary
+
+### Messaging (Part 14)
+- `POST /conversations` - start or reuse a buyer-seller conversation for a listing (`{ listingId }`)
+- `GET /conversations` - own conversations sorted by last activity, with last message, other party and unread count
+- `GET /conversations/:id/messages` - paginated messages in a conversation (participants only, oldest first)
+- `POST /conversations/:id/messages` - send message (`{ body }`); notifies the recipient
+- `PATCH /conversations/:id/read` - mark received messages in a conversation as read
+
+### Notifications (Part 14)
+- `GET /notifications` - own notifications with `unreadCount` (filter `isRead`, paginate)
+- `PATCH /notifications/read-all` - mark all own notifications as read
+- `PATCH /notifications/:id/read` - mark one notification as read
+- Notifications are generated for new messages, orders, order status changes, payment confirmations/failures, listing moderation decisions, seller application decisions and new reviews.
 
 ## Notes
 
