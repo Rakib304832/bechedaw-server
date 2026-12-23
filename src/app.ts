@@ -15,6 +15,7 @@ import orderRoutes from "./modules/orders/order.routes";
 import paymentRoutes from "./modules/payments/payment.routes";
 import reviewRoutes from "./modules/reviews/review.routes";
 import sellerAppRoutes from "./modules/sellerApplications/sellerApp.routes";
+import userRoutes from "./modules/users/user.routes";
 
 const CUSTOM_AUTH_ROUTES = new Set([
   "/api/v1/auth/register",
@@ -88,6 +89,7 @@ export const createApp = (): Application => {
   app.use("/api/v1/reviews", reviewRoutes);
   app.use("/api/v1/ai", aiRoutes);
   app.use("/api/v1/analytics", analyticsRoutes);
+  app.use("/api/v1/users", userRoutes);
 
   // 404 + global error handlers must be registered last.
   app.use(notFoundHandler);

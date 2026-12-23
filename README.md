@@ -15,7 +15,8 @@ Bechedaw.com backend API (marketplace platform) built with **Node.js, Express.js
 - [x] **Part 9** - Payments (Stripe PaymentIntent + webhook, SSLCommerz initiation + IPN verification flow)
 - [x] **Part 10** - Reviews (delivered-order one-review rule, seller/listing ratings summary)
 - [x] **Part 11** - Analytics (MongoDB aggregation) + Gemini AI marketplace assistant
-- [ ] **Part 12+** - Final hardening/docs/polish
+- [x] **Part 12** - User profile + wishlist + admin user management (ban/unban)
+- [ ] **Part 13+** - Final hardening/docs/polish
 
 ## Stack
 
@@ -91,6 +92,16 @@ Base: `/api/v1`
   - `sell` -> `role=seller`, `sellerStatus=pending`
 - `POST /auth/login` - `{ email, password }` -> returns JWT + user
 - `GET /auth/me` - Bearer JWT required
+
+### Users (Part 12)
+- `GET /users/me/profile` - auth profile
+- `PATCH /users/me/profile` - update name/phone/shippingAddress/avatar/business info
+- `GET /users/me/wishlist` - wishlist listings
+- `POST /users/me/wishlist` - `{ listingId }`
+- `DELETE /users/me/wishlist/:listingId`
+- `GET /users` - admin list/search/filter users
+- `GET /users/:id` - admin user detail
+- `PATCH /users/:id/ban` - admin ban/unban (`{ isBanned: boolean }`, cannot ban admin/self)
 
 ### Categories (Part 6)
 - `GET /categories` - public (supports `isActive` filter)
