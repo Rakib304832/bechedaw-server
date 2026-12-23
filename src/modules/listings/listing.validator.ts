@@ -1,4 +1,4 @@
-import { z } from "zod";
+﻿import { z } from "zod";
 
 const objectId = z.string().regex(/^[a-f\d]{24}$/i, "Invalid ObjectId");
 
@@ -17,7 +17,7 @@ export const listingUpdateSchema = listingCreateSchema.partial();
 export const listingQuerySchema = z.object({
   search: z.string().trim().max(200).optional(),
   categoryId: objectId.optional(),
-  sellerId: objectId.optional,
+  sellerId: objectId.optional(),
   minPrice: z.coerce.number().min(0).optional(),
   maxPrice: z.coerce.number().min(0).optional(),
   condition: z.enum(["new", "like-new", "used", "refurbished"]).optional(),

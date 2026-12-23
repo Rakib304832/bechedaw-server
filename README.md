@@ -1,87 +1,139 @@
-# Bechedaw Server
+﻿# Bechedaw Server
 
-Backend API for **Bechedaw.com** — a marketplace platform for buyers, sellers, and admins.
+Bechedaw.com backend API (marketplace platform) built with **Node.js, Express.js, TypeScript, MongoDB/Mongoose**.
 
-## Tech Stack
-- Node.js + Express.js
-- TypeScript
+## Current Status
+
+- [x] **Part 1** - Project initialization and base setup
+- [x] **Part 2** - Environment config, DB connection, app bootstrap
+- [x] **Part 3** - Error handling, API response helpers, validation middleware
+- [x] **Part 4** - Mongoose models and collection indexes (8 collections)
+- [x] **Part 5** - BetterAuth (MongoDB adapter + JWT), register/login/me, RBAC, demo admin seed
+- [x] **Part 6** - Categories + listings CRUD with server-side search/filter/sort/pagination
+- [x] **Part 7** - Seller applications + admin moderation (seller approval, listing moderation queue)
+- [x] **Part 8** - Orders lifecycle (create, buyer/seller/admin views, status transitions, shipping address)
+- [x] **Part 9** - Payments (Stripe PaymentIntent + webhook, SSLCommerz initiation + IPN verification flow)
+- [ ] **Part 10+** - Reviews, analytics, Gemini AI assistant, hardening
+
+## Stack
+
+- Node.js + Express.js (TypeScript, modular structure)
 - MongoDB + Mongoose
-- BetterAuth (JWT/session auth)
-- Zod validation
-- Stripe / SSLCommerz (payments)
-- Google Gemini API (AI shopping assistant)
+- BetterAuth (MongoDB adapter) + JWT bearer verification (`jose`)
+- Zod request validation
+- Stripe SDK (payments)
 
-## Project Structure (modular)
+## Project Structure
+
 ```text
 src/
   app.ts
   server.ts
   config/
   middlewares/
-  utils/
   modules/
+    ai/
+    analytics/
     auth/
-    users/
-    sellerApplications/
     categories/
     listings/
     orders/
     payments/
     reviews/
-    analytics/
-    ai/
+    sellerApplications/
+    users/
+  types/
+  utils/
 ```
 
 ## Setup
-1. Install dependencies:
-   ```bash
-   npm install
-   ```
-2. Copy env template:
-   ```bash
-   copy .env.example .env
-   ```
-3. Fill in `.env` values.
-4. Run development server:
-   ```bash
-   npm run dev
-   ```
+
+```bash
+npm install
+cp .env.example .env   # fill real values locally (never commit .env)
+npm run dev
+```
 
 ## Scripts
-- `npm run dev` - start dev server (tsx watch)
-- `npm run build` - compile TypeScript to `dist/`
-- `npm run start` - run compiled server
+
+- `npm run dev` - Start dev server (tsx watch)
 - `npm run typecheck` - TypeScript type check
+- `npm run build` - Compile to `dist/`
+- `npm start` - Run compiled server
 
-## Environment Variables
-See `.env.example` for required values:
-- `PORT`, `NODE_ENV`, `CLIENT_URL`
-- `DATABASE_URL`
-- `BETTER_AUTH_SECRET`, `JWT_SECRET`
-- `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`
-- `SSLCOMMERZ_STORE_ID`, `SSLCOMMERZ_STORE_PASS`
-- `GEMINI_API_KEY`
+## Environment
 
-## Health Check
-- `GET /health` -> API status
+See `.env.example`. Required: `DATABASE_URL`. Auth secrets (`BETTER_AUTH_SECRET`, `JWT_SECRET`) are required in production; dev-only fallbacks are used with a warning when missing.
 
-## API Base
-- `/api/v1`
+Payment env (Part 9): `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `SSLCOMMERZ_STORE_ID`, `SSLCOMMERZ_STORE_PASS`.
 
-### Auth (`/api/v1/auth`)
-- `POST /register` — body: `{ name, email, password, intent: "buy" | "sell", businessName?, businessDescription?, phone? }`
-  - `buy` -> `role: "user"`, `sellerStatus: "none"`
-  - `sell` -> `role: "seller"`, `sellerStatus: "pending"`
-- `POST /login` — body: `{ email, password }`, returns `{ user, token }` and sets session cookie
-- `GET /me` — requires `Authorization: Bearer <token>`
-- BetterAuth endpoints mounted at `/api/v1/auth/*` (e.g. `/token`, `/get-session`, `/jwks`)
+## Demo Admin (seeded on startup)
 
-### Demo Admin
-Seeded automatically on startup: `admin@bechedaw.demo` / `demo123` (override via `DEMO_ADMIN_EMAIL` / `DEMO_ADMIN_PASSWORD`).
+- Email: `admin@bechedaw.demo`
+- Password: `demo123`
+- Override with `DEMO_ADMIN_EMAIL` / `DEMO_ADMIN_PASSWORD`
 
-## Status
-- Part 1: project foundation/scaffold complete.
-- Part 2: env validation, MongoDB connection, BetterAuth config complete.
-- Part 3: app shell, response/error utils, Zod validation, global error handling complete.
-- Part 4: Mongoose models & indexes for 8 collections (`users`, `categories`, `listings`, `orders`, `payments`, `reviews`, `sellerApplications`, `sessions`) complete.
-- Part 5: Auth module (register with Buy/Sell intent, login with BetterAuth JWT, `/me`, RBAC middleware, demo admin seed) complete.
+## API (implemented)
+
+Base: `/api/v1`
+
+### Health
+- `GET /health`
+
+### Auth (Part 5)
+- `POST /auth/register` - `{ name, email, password, intent: "buy"|"sell", businessName?, businessDescription? }`
+  - `buy` -> `role=user`, `sellerStatus=none`
+  - `sell` -> `role=seller`, `sellerStatus=pending`
+- `POST /auth/login` - `{ email, password }` -> returns JWT + user
+- `GET /auth/me` - Bearer JWT required
+
+### Categories (Part 6)
+- `GET /categories` - public (supports `isActive` filter)
+- `POST /categories` - admin
+- `PATCH /categories/:id` - admin
+- `DELETE /categories/:id` - admin
+
+### Listings (Part 6/7)
+- `GET /listings` - public browse with search/filter/sort/pagination
+  - query: `search, categoryId, sellerId, minPrice, maxPrice, condition, location, isFeatured, sort=newest|oldest|price_asc|price_desc|popular, page, limit`
+- `GET /listings/:id` - public (increments views for public listings)
+- `GET /listings/mine` - approved seller (own listings)
+- `POST /listings` - approved seller (creates pending listing)
+- `PATCH /listings/:id` - owner/admin (owner edits reset to pending)
+- `DELETE /listings/:id` - owner/admin
+- `GET /listings/admin/pending` - admin moderation queue
+- `PATCH /listings/:id/approve` - admin
+- `PATCH /listings/:id/reject` - admin
+- `PATCH /listings/:id/feature` - admin `{ isFeatured: boolean }`
+
+### Seller Applications (Part 7)
+- `POST /seller-applications` - authenticated user applies/resubmits as seller
+- `GET /seller-applications/mine` - own latest application
+- `GET /seller-applications` - admin list (filter by status)
+- `PATCH /seller-applications/:id/approve` - admin (sets user sellerStatus=approved)
+- `PATCH /seller-applications/:id/reject` - admin
+
+### Orders (Part 8)
+- `POST /orders` - authenticated buyer creates order for an approved/active listing
+- `GET /orders/mine` - buyer's orders (filter/sort/pagination)
+- `GET /orders/seller` - approved seller's received orders
+- `GET /orders/admin/all` - admin all orders
+- `GET /orders/:id` - buyer/seller/admin (owner-guarded)
+- `PATCH /orders/:id/status` - seller/admin status transition
+  - seller allowed: `pending->confirmed|cancelled`, `confirmed->shipped|cancelled`, `shipped->delivered`
+  - admin can set any valid status; cancelled/refunded releases listing back to active
+
+### Payments (Part 9)
+- `POST /payments/stripe/initiate` - auth buyer, creates PaymentIntent + pending payment record
+- `POST /payments/stripe/webhook` - Stripe webhook (raw body, signature verified); marks payment/order paid/failed
+- `POST /payments/sslcommerz/initiate` - auth buyer, creates pending SSLCommerz payment record
+- `POST /payments/sslcommerz/ipn` - SSLCommerz IPN callback; validates store id and updates payment/order
+- `GET /payments/mine` - buyer payment history
+- `GET /payments/admin/all` - admin payments
+- `GET /payments/:id` - buyer/seller/admin (owner-guarded)
+
+## Notes
+
+- API uses a consistent JSON envelope: `{ success, message, data }` (errors: `{ success: false, message, error? }`).
+- `GET /api/v1/auth/me`, order/payment protected routes return `401` JSON when token is missing/invalid.
+- `.env` is gitignored; never commit secrets.

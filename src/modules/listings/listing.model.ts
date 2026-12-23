@@ -1,4 +1,4 @@
-import { Document, Schema, Types, model } from "mongoose";
+﻿import { Document, Schema, Types, model } from "mongoose";
 
 export type ListingCondition = "new" | "like-new" | "used" | "refurbished";
 export type ListingStatus = "pending" | "approved" | "rejected" | "sold" | "active";
@@ -26,7 +26,7 @@ const listingSchema = new Schema<IListing>(
     images: [{ type: String }],
     price: { type: Number, required: true, min: 0 },
     categoryId: {
-      type: Types.ObjectId,
+      type: Schema.Types.ObjectId,
       ref: "Category",
       required: true,
       index: true,
@@ -38,7 +38,7 @@ const listingSchema = new Schema<IListing>(
       index: true,
     },
     location: { type: String, required: true, trim: true, index: true },
-    sellerId: { type: Types.ObjectId, ref: "User", required: true, index: true },
+    sellerId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
     status: {
       type: String,
       enum: ["pending", "approved", "rejected", "sold", "active"] as ListingStatus[],
@@ -46,6 +46,7 @@ const listingSchema = new Schema<IListing>(
       index: true,
     },
     isFeatured: { type: Boolean, default: false },
+    views: { type: Number, default: 0 },
   },
   { collection: "listings", timestamps: true }
 );
@@ -54,8 +55,6 @@ const listingSchema = new Schema<IListing>(
 listingSchema.index({ status: 1, createdAt: -1 });
 listingSchema.index({ status: 1, price: 1 });
 listingSchema.index({ status: 1, views: -1 });
-listingSchema.index({ categoryId: 1, status: 1 });
-listingSchema.index({ sellerId: 1, status: 1 });
 listingSchema.index({ categoryId: 1, status: 1 });
 listingSchema.index({ sellerId: 1, status: 1 });
 listingSchema.index({ isFeatured: 1, status: 1 });
