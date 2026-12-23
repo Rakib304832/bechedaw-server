@@ -4,6 +4,7 @@ import { env } from "../../config/env";
 import { AppError } from "../../utils/appError";
 import { buildPaginationMeta, parsePagination } from "../../utils/pagination";
 import { Order } from "../orders/order.model";
+import { sendNotification } from "../notifications/notification.service";
 import { Payment } from "./payment.model";
 import { PaymentInitiateBody, PaymentListQuery } from "./payment.validator";
 
@@ -115,7 +116,20 @@ const markPaid = async (orderId: string, transactionId: string, gatewayResponse:
     { new: true }
   );
   if (payment) {
-    await Order.findByIdAndUpdate(payment.orderId, { paymentStatus: "paid", status: "confirmed" });
+    const order = await Order.findByIdAndUpdate(
+      payment.orderId,
+      { paymentStatus: "paid", status: "confirmed" },
+      { new: true }
+    );
+    if (order) {
+      void sendNotification({
+        userId: order.buyerId.toString(),
+        type: "payment",
+        title: "Payment confirmed",
+        body: `Payment of ${order.amount} BDT was confirmed.`,
+        entityId: payment._id,
+      }).catch(() => undefined);
+    }
     return payment;
   }
   // Fallback: locate by order
@@ -125,7 +139,20 @@ const markPaid = async (orderId: string, transactionId: string, gatewayResponse:
     { new: true }
   );
   if (fallback) {
-    await Order.findByIdAndUpdate(fallback.orderId, { paymentStatus: "paid", status: "confirmed" });
+    const order = await Order.findByIdAndUpdate(
+      fallback.orderId,
+      { paymentStatus: "paid", status: "confirmed" },
+      { new: true }
+    );
+    if (order) {
+      void sendNotification({
+        userId: order.buyerId.toString(),
+        type: "payment",
+        title: "Payment confirmed",
+        body: `Payment of ${order.amount} BDT was confirmed.`,
+        entityId: fallback._id,
+      }).catch(() => undefined);
+    }
   }
   return fallback;
 };
@@ -137,7 +164,20 @@ const markFailed = async (transactionId: string, gatewayResponse: unknown) => {
     { new: true }
   );
   if (payment) {
-    await Order.findByIdAndUpdate(payment.orderId, { paymentStatus: "failed" });
+    const order = await Order.findByIdAndUpdate(
+      payment.orderId,
+      { paymentStatus: "failed" },
+      { new: true }
+    );
+    if (order) {
+      void sendNotification({
+        userId: order.buyerId.toString(),
+        type: "payment",
+        title: "Payment failed",
+        body: "Your payment could not be completed. Please try again.",
+        entityId: payment._id,
+      }).catch(() => undefined);
+    }
   }
   return payment;
 };

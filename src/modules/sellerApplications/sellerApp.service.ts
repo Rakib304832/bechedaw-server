@@ -4,6 +4,7 @@ import {
   buildPaginationMeta,
   parsePagination,
 } from "../../utils/pagination";
+import { sendNotification } from "../notifications/notification.service";
 import { User } from "../users/user.model";
 import { SellerApplication } from "./sellerApp.model";
 import {
@@ -112,6 +113,17 @@ const decideApplication = async (
     user.sellerStatus = decision;
     await user.save();
   }
+
+  void sendNotification({
+    userId: application.userId.toString(),
+    type: "seller_application",
+    title: decision === "approved" ? "Seller application approved" : "Seller application rejected",
+    body:
+      decision === "approved"
+        ? "Your seller account is approved. You can now publish listings."
+        : "Your seller application was rejected. You may resubmit with updated details.",
+    entityId: application._id,
+  }).catch(() => undefined);
 
   return application;
 };

@@ -6,6 +6,7 @@ import {
   parsePagination,
 } from "../../utils/pagination";
 import { Category } from "../categories/category.model";
+import { sendNotification } from "../notifications/notification.service";
 import { Listing } from "./listing.model";
 import {
   ListingCreateBody,
@@ -198,6 +199,13 @@ export const approveListing = async (id: string) => {
   }
   listing.status = "approved";
   await listing.save();
+  void sendNotification({
+    userId: listing.sellerId.toString(),
+    type: "listing",
+    title: "Listing approved",
+    body: `"${listing.title}" is now live on Bechedaw.`,
+    entityId: listing._id,
+  }).catch(() => undefined);
   return listing;
 };
 
@@ -209,6 +217,13 @@ export const rejectListing = async (id: string) => {
   }
   listing.status = "rejected";
   await listing.save();
+  void sendNotification({
+    userId: listing.sellerId.toString(),
+    type: "listing",
+    title: "Listing rejected",
+    body: `"${listing.title}" was rejected by moderation.`,
+    entityId: listing._id,
+  }).catch(() => undefined);
   return listing;
 };
 

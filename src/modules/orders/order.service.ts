@@ -2,6 +2,7 @@
 import { AppError } from "../../utils/appError";
 import { buildPaginationMeta, parsePagination } from "../../utils/pagination";
 import { Listing } from "../listings/listing.model";
+import { sendNotification } from "../notifications/notification.service";
 import { Order } from "./order.model";
 import {
   OrderCreateBody,
@@ -41,6 +42,14 @@ export const createOrder = async (buyerId: string, body: OrderCreateBody) => {
   // Reserve the listing so it can't be double-ordered while pending/confirmed.
   listing.status = "sold";
   await listing.save();
+
+  void sendNotification({
+    userId: listing.sellerId.toString(),
+    type: "order",
+    title: "New order received",
+    body: `${listing.title} was ordered for ${order.amount} BDT.`,
+    entityId: order._id,
+  }).catch(() => undefined);
 
   return order;
 };
@@ -164,8 +173,18 @@ export const updateOrderStatus = async (
     await Listing.updateOne({ _id: order.listingId }, { status: "active" });
   }
 
+  const previousStatus = order.status;
   order.status = body.status as any;
   if (body.status === "refunded") order.paymentStatus = "refunded";
   await order.save();
+
+  void sendNotification({
+    userId: order.buyerId.toString(),
+    type: "order",
+    title: `Order ${body.status}`,
+    body: `Order status changed from ${previousStatus} to ${body.status}.`,
+    entityId: order._id,
+  }).catch(() => undefined);
+
   return order;
 };

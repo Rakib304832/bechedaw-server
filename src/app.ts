@@ -13,6 +13,8 @@ import authRoutes from "./modules/auth/auth.routes";
 import categoryRoutes from "./modules/categories/category.routes";
 import healthRoutes from "./modules/health/health.routes";
 import listingRoutes from "./modules/listings/listing.routes";
+import messagingRoutes from "./modules/messaging/messaging.routes";
+import notificationRoutes from "./modules/notifications/notification.routes";
 import orderRoutes from "./modules/orders/order.routes";
 import paymentRoutes from "./modules/payments/payment.routes";
 import reviewRoutes from "./modules/reviews/review.routes";
@@ -92,6 +94,8 @@ export const createApp = (): Application => {
   app.use("/api/v1/ai", aiLimiter, aiRoutes);
   app.use("/api/v1/analytics", analyticsRoutes);
   app.use("/api/v1/users", userRoutes);
+  app.use("/api/v1/conversations", messagingRoutes);
+  app.use("/api/v1/notifications", notificationRoutes);
 
   // 404 + global error handlers must be registered last.
   app.use(notFoundHandler);

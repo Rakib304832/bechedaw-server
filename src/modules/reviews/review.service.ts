@@ -2,6 +2,7 @@
 import { AppError } from "../../utils/appError";
 import { buildPaginationMeta, parsePagination } from "../../utils/pagination";
 import { Order } from "../orders/order.model";
+import { sendNotification } from "../notifications/notification.service";
 import { Review } from "./review.model";
 import { ReviewCreateBody, ReviewListQuery } from "./review.validator";
 
@@ -21,7 +22,7 @@ export const createReview = async (reviewerId: string, body: ReviewCreateBody) =
   }
 
   try {
-    return await Review.create({
+    const review = await Review.create({
       orderId: order._id,
       reviewerId: new Types.ObjectId(reviewerId),
       sellerId: order.sellerId,
@@ -29,6 +30,16 @@ export const createReview = async (reviewerId: string, body: ReviewCreateBody) =
       rating: body.rating,
       comment: body.comment,
     });
+
+    void sendNotification({
+      userId: order.sellerId.toString(),
+      type: "review",
+      title: `New ${body.rating}-star review`,
+      body: body.comment ? body.comment.slice(0, 160) : "A buyer left a rating on your order.",
+      entityId: review._id,
+    }).catch(() => undefined);
+
+    return review;
   } catch (err: any) {
     // Guard against race: unique index on orderId
     if (err?.code === 11000) {
