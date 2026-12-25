@@ -108,10 +108,11 @@ Payment and AI endpoints return `503` when their keys are not configured.
 "Store Password credential mismatch" or "Store Credential Error Or Store is De-active" means the Store ID / Store Password pair is not valid for the host selected by `SSLCOMMERZ_MODE`:
 
 1. Copy the exact Store ID and Store Password from the **same** SSLCommerz merchant panel (sandbox vs live) and set `SSLCOMMERZ_MODE` to match.
-2. Remove surrounding quotes/trailing spaces from `.env` values (the server trims whitespace automatically).
+2. Remove surrounding quotes/trailing spaces from `.env` values. The server trims values and strips accidental wrapping quotes automatically.
 3. Confirm the store is active and approved for card/net banking methods in the merchant panel.
-4. For deployed IPN callbacks, set `BETTER_AUTH_URL` to the public HTTPS origin of this API.
-5. Failed initiation attempts are recorded with `status: "failed"` and do not block the buyer from retrying.
+4. Restart the server after changing `.env`. The API returns a clear 503 with the active mode/host when credentials are mismatched.
+5. For deployed IPN callbacks, set `BETTER_AUTH_URL` to the public HTTPS origin of this API.
+6. Failed initiation attempts are recorded with `status: "failed"` and do not block the buyer from retrying.
 
 ## Demo Accounts
 
@@ -246,6 +247,8 @@ Base: `/api/v1`
 - `GET /api/v1/auth/me`, order/payment protected routes return `401` JSON when token is missing/invalid.
 - Security: `helmet`, CORS restricted to `CLIENT_URL`, disabled `x-powered-by`, in-memory rate limiting, Stripe webhook signature verification.
 - `.env` is gitignored; never commit secrets.
+
+
 
 
 
