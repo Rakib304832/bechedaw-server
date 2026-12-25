@@ -8,9 +8,13 @@ export const connectDB = async (): Promise<typeof mongoose> => {
 
   try {
     mongoose.set("strictQuery", true);
+    // Fail fast instead of buffering forever when DB is unavailable.
+    mongoose.set("bufferTimeoutMS", 10000);
     const connection = await mongoose.connect(env.DATABASE_URL, {
       autoIndex: env.NODE_ENV !== "production",
       serverSelectionTimeoutMS: 10000,
+      connectTimeoutMS: 10000,
+      socketTimeoutMS: 45000,
     });
 
     console.log(`[db] MongoDB connected: ${connection.connection.host}`);

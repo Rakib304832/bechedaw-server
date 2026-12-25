@@ -7,6 +7,7 @@ import { getAuth } from "./config/better-auth";
 import { env } from "./config/env";
 import { errorHandler, notFoundHandler } from "./middlewares/error.middleware";
 import { rateLimit } from "./middlewares/rateLimit.middleware";
+import { requestTimeout } from "./middlewares/requestTimeout.middleware";
 import aiRoutes from "./modules/ai/ai.routes";
 import analyticsRoutes from "./modules/analytics/analytics.routes";
 import authRoutes from "./modules/auth/auth.routes";
@@ -32,12 +33,26 @@ export const createApp = (): Application => {
   const app = express();
   app.disable("x-powered-by");
 
+  const allowedOrigins = [env.CLIENT_URL, "http://localhost:3000", "http://127.0.0.1:3000"]
+    .filter(Boolean)
+    .filter((value, index, arr) => arr.indexOf(value) === index);
+
   app.use(
     cors({
-      origin: env.CLIENT_URL,
+      origin: (origin, callback) => {
+        // Allow non-browser clients (no Origin header) and configured web origins.
+        if (!origin || allowedOrigins.includes(origin)) {
+          return callback(null, true);
+        }
+        return callback(null, false);
+      },
       credentials: true,
+      methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+      allowedHeaders: ["Content-Type", "Authorization", "stripe-signature"],
     })
   );
+  // Prevent hung requests from leaving clients stuck on "Submitting...".
+  app.use(requestTimeout(25_000));
   app.use(helmet());
   app.use(morgan(env.NODE_ENV === "production" ? "combined" : "dev"));
 

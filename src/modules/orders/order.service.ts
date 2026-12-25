@@ -25,28 +25,46 @@ const canViewOrder = (actor: Actor, order: { buyerId: unknown; sellerId: unknown
 };
 
 export const createOrder = async (buyerId: string, body: OrderCreateBody) => {
-  const listing = await Listing.findById(body.listingId);
-  if (!listing || listing.isDeleted) throw new AppError("Listing not found", 404);
-  if (!["approved", "active"].includes(listing.status)) {
+  // Atomically reserve the listing first to prevent double-orders/races.
+  const listing = await Listing.findOneAndUpdate(
+    {
+      _id: body.listingId,
+      isDeleted: { $ne: true },
+      status: { $in: ["approved", "active"] },
+      sellerId: { $ne: new Types.ObjectId(buyerId) },
+    },
+    { $set: { status: "sold" } },
+    { new: true }
+  );
+
+  if (!listing) {
+    const existing = await Listing.findById(body.listingId).select("sellerId status isDeleted").lean();
+    if (!existing || existing.isDeleted) throw new AppError("Listing not found", 404);
+    if (existing.sellerId.toString() === buyerId) {
+      throw new AppError("You cannot order your own listing", 400);
+    }
     throw new AppError("Listing is not available for purchase", 400);
   }
-  if (listing.sellerId.toString() === buyerId) {
-    throw new AppError("You cannot order your own listing", 400);
+
+  let order;
+  try {
+    order = await Order.create({
+      buyerId: new Types.ObjectId(buyerId),
+      sellerId: listing.sellerId,
+      listingId: listing._id,
+      amount: listing.price,
+      status: "pending",
+      paymentStatus: "unpaid",
+      shippingAddress: body.shippingAddress,
+    });
+  } catch (error) {
+    // Restore the listing if order creation fails after reservation.
+    await Listing.updateOne(
+      { _id: listing._id, status: "sold" },
+      { $set: { status: "active" } }
+    ).catch(() => undefined);
+    throw error;
   }
-
-  const order = await Order.create({
-    buyerId: new Types.ObjectId(buyerId),
-    sellerId: listing.sellerId,
-    listingId: listing._id,
-    amount: listing.price,
-    status: "pending",
-    paymentStatus: "unpaid",
-    shippingAddress: body.shippingAddress,
-  });
-
-  // Reserve the listing so it can't be double-ordered while pending/confirmed.
-  listing.status = "sold";
-  await listing.save();
 
   void sendNotification({
     userId: listing.sellerId.toString(),
