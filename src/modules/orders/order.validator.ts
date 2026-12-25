@@ -1,13 +1,16 @@
 ﻿import { z } from "zod";
 
-const objectId = z.string().regex(/^[a-f\d]{24}$/i, "Invalid ObjectId");
+const objectId = z
+  .string()
+  .trim()
+  .regex(/^[a-f\d]{24}$/i, "Invalid ObjectId");
 
 const shippingAddressSchema = z.object({
   fullName: z.string().trim().min(2).max(120),
   phone: z.string().trim().min(6).max(30),
   addressLine: z.string().trim().min(5).max(300),
   city: z.string().trim().min(2).max(100),
-  postalCode: z.string().trim().max(20).optional(),
+  postalCode: z.string().trim().max(20).optional().or(z.literal("")),
   country: z.string().trim().max(100).default("Bangladesh"),
 });
 
