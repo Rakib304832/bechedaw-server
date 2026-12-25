@@ -30,10 +30,12 @@ const serverUrl = () => env.BETTER_AUTH_URL || `http://localhost:${env.PORT}`;
 
 // SSLCommerz uses separate sandbox and live hosts. SSLCOMMERZ_MODE controls
 // the target independently of NODE_ENV so deployments can use sandbox creds.
-const sslcommerzBase = () =>
-  env.SSLCOMMERZ_MODE === "live"
+const sslcommerzBaseFor = (mode: "sandbox" | "live") =>
+  mode === "live"
     ? "https://securepay.sslcommerz.com"
     : "https://sandbox.sslcommerz.com";
+
+const sslcommerzBase = () => sslcommerzBaseFor(env.SSLCOMMERZ_MODE ?? "sandbox");
 
 const sslcommerzModeHint = () =>
   `Configured SSLCommerz mode: ${env.SSLCOMMERZ_MODE} (${sslcommerzBase()}). ` +
@@ -41,35 +43,70 @@ const sslcommerzModeHint = () =>
   `and remove any extra spaces or quotes from SSLCOMMERZ_STORE_ID / SSLCOMMERZ_STORE_PASS.`;
 
 const assertSslcommerz = () => {
-  if (!env.SSLCOMMERZ_STORE_ID || !env.SSLCOMMERZ_STORE_PASS) {
+  const storeId = env.SSLCOMMERZ_STORE_ID?.trim();
+  const storePass = env.SSLCOMMERZ_STORE_PASS?.trim();
+  if (!storeId || !storePass) {
     throw new AppError(
       "SSLCommerz is not configured. Set SSLCOMMERZ_STORE_ID and SSLCOMMERZ_STORE_PASS.",
       503
     );
   }
-  return {
-    storeId: env.SSLCOMMERZ_STORE_ID.trim(),
-    storePass: env.SSLCOMMERZ_STORE_PASS.trim(),
-  };
+  const looksPlaceholder = /your_|replace|changeme|demo_pass|example/i.test(storeId + " " + storePass);
+  if (looksPlaceholder) {
+    throw new AppError(
+      `SSLCommerz credentials look like placeholders. ${sslcommerzModeHint()}`,
+      503
+    );
+  }
+  return { storeId, storePass };
 };
 
-const sslcommerzGatewayError = (reason: string) => {
+const sslcommerzCredentialProblem = (reason: string) => {
   const normalized = reason.toLowerCase();
-  const credentialProblem =
+  return (
     normalized.includes("credential") ||
     normalized.includes("store password") ||
     normalized.includes("store id") ||
     normalized.includes("store_id") ||
     normalized.includes("authentication") ||
-    normalized.includes("unauthorized");
+    normalized.includes("de-active") ||
+    normalized.includes("deactive") ||
+    normalized.includes("unauthorized")
+  );
+};
 
-  if (credentialProblem) {
+const sslcommerzGatewayError = (reason: string, modesTried?: string[]) => {
+  if (sslcommerzCredentialProblem(reason)) {
+    const tried = modesTried?.length
+      ? ` Tried: ${modesTried.map((m) => `${m} (${sslcommerzBaseFor(m as "sandbox" | "live")})`).join(", ")}.`
+      : "";
     return new AppError(
-      `SSLCommerz credential mismatch: ${reason}. ${sslcommerzModeHint()}`,
+      `SSLCommerz credential mismatch: ${reason}. ${sslcommerzModeHint()}${tried}`,
       503
     );
   }
   return new AppError(`SSLCommerz initiation failed: ${reason}`, 502);
+};
+
+const sslcommerzInitiateSession = async (
+  form: URLSearchParams,
+  mode: "sandbox" | "live"
+) => {
+  const response = await fetch(`${sslcommerzBaseFor(mode)}/gwprocess/v4/api.php`, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: form,
+  });
+  const data = (await response.json().catch(() => ({}))) as Record<string, any>;
+  const reason = String(data.failedreason || data.failedReason || "");
+  const ok = response.ok && data.status === "SUCCESS" && Boolean(data.GatewayPageURL);
+  return {
+    ok,
+    data,
+    mode,
+    reason: reason || (ok ? "" : `Gateway responded with ${response.status}`),
+    credentialProblem: sslcommerzCredentialProblem(reason),
+  };
 };
 
 const assertNoActivePayment = async (orderId: Types.ObjectId) => {
@@ -191,38 +228,59 @@ export const initiateSslcommerzPayment = async (
     cus_phone: buyer?.phone ?? "01700000000",
   });
 
+  const preferredMode: "sandbox" | "live" = env.SSLCOMMERZ_MODE ?? "sandbox";
+  const alternateMode: "sandbox" | "live" =
+    preferredMode === "sandbox" ? "live" : "sandbox";
+
   let gateway: Record<string, any> = {};
+  let usedMode: "sandbox" | "live" = preferredMode;
+  let modesTried: string[] = [];
+
   try {
-    const response = await fetch(`${sslcommerzBase()}/gwprocess/v4/api.php`, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: form,
-    });
-    gateway = (await response.json()) as Record<string, any>;
-    if (!response.ok || gateway.status !== "SUCCESS" || !gateway.GatewayPageURL) {
-      throw new Error(
-        gateway.failedreason || `Gateway responded with ${response.status}`
-      );
+    let result = await sslcommerzInitiateSession(form, preferredMode);
+    modesTried.push(preferredMode);
+    gateway = result.data;
+    usedMode = preferredMode;
+
+    // Credentials from the other SSLCommerz environment are a common
+    // misconfiguration. Retry once on the alternate host before failing.
+    if (!result.ok && result.credentialProblem) {
+      const retry = await sslcommerzInitiateSession(form, alternateMode);
+      modesTried.push(alternateMode);
+      if (retry.ok) {
+        result = retry;
+        gateway = retry.data;
+        usedMode = alternateMode;
+        console.warn(
+          `[sslcommerz] SSLCOMMERZ_MODE=${preferredMode} rejected the credentials; ` +
+            `${alternateMode} succeeded. Set SSLCOMMERZ_MODE=${alternateMode} in .env.`
+        );
+      }
+    }
+
+    if (!result.ok) {
+      throw new Error(result.reason);
     }
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown gateway error";
     await Payment.updateOne(
       { _id: payment._id },
-      { status: "failed", gatewayResponse: gateway }
+      { status: "failed", gatewayResponse: { ...gateway, reason: message, attemptedModes: modesTried } }
     );
     // Status is "failed" (not "pending"), so the buyer can retry immediately.
-    throw sslcommerzGatewayError(message);
+    throw sslcommerzGatewayError(message, modesTried);
   }
 
   await Payment.updateOne(
     { _id: payment._id },
-    { gatewayResponse: gateway }
+    { gatewayResponse: { ...gateway, sslcommerzMode: usedMode } }
   );
 
   return {
     payment,
     transactionId: tranId,
     gateway: "sslcommerz",
+    sslcommerzMode: usedMode,
     gatewayUrl: gateway.GatewayPageURL as string,
   };
 };
@@ -353,7 +411,10 @@ export const handleStripeWebhook = async (rawBody: Buffer, signature?: string) =
   return { received: true, type: event.type };
 };
 
-const validateSslcommerzPayment = async (valId: string) => {
+const validateSslcommerzPayment = async (
+  valId: string,
+  mode: "sandbox" | "live"
+) => {
   const { storeId, storePass } = assertSslcommerz();
   const params = new URLSearchParams({
     val_id: valId,
@@ -362,13 +423,31 @@ const validateSslcommerzPayment = async (valId: string) => {
     format: "json",
     v: "1",
   });
-  const response = await fetch(
-    `${sslcommerzBase()}/validator/api/validationserverAPI.php?${params.toString()}`
-  );
+  const attempt = async (target: "sandbox" | "live") => {
+    const response = await fetch(
+      `${sslcommerzBaseFor(target)}/validator/api/validationserverAPI.php?${params.toString()}`
+    );
+    const data = (await response.json().catch(() => ({}))) as Record<string, any>;
+    return { response, data };
+  };
+
+  let { response, data } = await attempt(mode);
+  const reason = String(data.failedreason || data.failedReason || "");
+  if (
+    (!response.ok || sslcommerzCredentialProblem(reason)) &&
+    !["VALID", "VALIDATED"].includes(String(data.status ?? "").toUpperCase())
+  ) {
+    const alternate: "sandbox" | "live" = mode === "sandbox" ? "live" : "sandbox";
+    const retry = await attempt(alternate);
+    if (retry.response.ok && ["VALID", "VALIDATED"].includes(String(retry.data.status ?? "").toUpperCase())) {
+      data = retry.data;
+      response = retry.response;
+    }
+  }
   if (!response.ok) {
     throw new AppError("SSLCommerz validation request failed", 502);
   }
-  return (await response.json()) as Record<string, any>;
+  return data;
 };
 
 // SSLCommerz sends IPN/validation as form-encoded or JSON depending on integration.
@@ -394,8 +473,15 @@ export const handleSslcommerzIpn = async (payload: Record<string, unknown>) => {
     const valId = String(payload.val_id ?? "");
     if (!valId) throw new AppError("Missing val_id for validation", 400);
 
-    // Never trust the IPN body: verify with the gateway validation API.
-    const validation = await validateSslcommerzPayment(valId);
+    // Never trust the IPN body: verify with the gateway validation API
+    // using the same SSLCommerz environment that created the session.
+    const recordedMode = (payment.gatewayResponse as Record<string, any> | undefined)
+      ?.sslcommerzMode;
+    const mode: "sandbox" | "live" =
+      recordedMode === "live" || recordedMode === "sandbox"
+        ? recordedMode
+        : env.SSLCOMMERZ_MODE ?? "sandbox";
+    const validation = await validateSslcommerzPayment(valId, mode);
     const validatedStatus = String(validation.status ?? "").toUpperCase();
     if (!["VALID", "VALIDATED"].includes(validatedStatus)) {
       throw new AppError("SSLCommerz payment could not be validated", 400);
