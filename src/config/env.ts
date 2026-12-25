@@ -22,7 +22,7 @@ const envSchema = z.object({
     .optional(),
 
   DEMO_ADMIN_EMAIL: z.string().email().default("admin@bechedaw.demo"),
-  DEMO_ADMIN_PASSWORD: z.string().min(6).default("demo123"),
+  DEMO_ADMIN_PASSWORD: z.string().min(6).default("Demo123"),
 
   STRIPE_SECRET_KEY: z.string().optional(),
   STRIPE_WEBHOOK_SECRET: z.string().optional(),

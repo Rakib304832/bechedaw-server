@@ -93,7 +93,7 @@ Copy `.env.example` to `.env` and fill in real values (never commit `.env`). All
 | `BETTER_AUTH_SECRET` | Production only | Dev-only fallback with warning; ≥16 chars |
 | `JWT_SECRET` | Production only | Dev-only fallback with warning; ≥16 chars |
 | `DEMO_ADMIN_EMAIL` | No | `admin@bechedaw.demo` |
-| `DEMO_ADMIN_PASSWORD` | No | `demo123` |
+| `DEMO_ADMIN_PASSWORD` | No | `Demo123` |
 | `STRIPE_SECRET_KEY` | No | Enables Stripe PaymentIntent initiation |
 | `STRIPE_WEBHOOK_SECRET` | No | Verifies Stripe webhook signatures |
 | `SSLCOMMERZ_STORE_ID` | No | Required with `SSLCOMMERZ_STORE_PASS` for SSLCommerz |
@@ -104,7 +104,7 @@ Payment and AI endpoints return `503` when their keys are not configured.
 
 ## Demo Accounts
 
-- Admin (seeded on startup): `admin@bechedaw.demo` / `demo123`
+- Admin (seeded on startup): `admin@bechedaw.demo` / `Demo123`
 - Demo buyer, approved seller, categories and listings: `npm run seed:demo`
   - `buyer@bechedaw.demo` and `seller@bechedaw.demo` use `DEMO_ADMIN_PASSWORD`
 - Override credentials with `DEMO_ADMIN_EMAIL` / `DEMO_ADMIN_PASSWORD`
@@ -235,3 +235,6 @@ Base: `/api/v1`
 - `GET /api/v1/auth/me`, order/payment protected routes return `401` JSON when token is missing/invalid.
 - Security: `helmet`, CORS restricted to `CLIENT_URL`, disabled `x-powered-by`, in-memory rate limiting, Stripe webhook signature verification.
 - `.env` is gitignored; never commit secrets.
+
+
+

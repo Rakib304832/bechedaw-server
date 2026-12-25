@@ -9,6 +9,38 @@ import { connectDB, disconnectDB } from "./db";
 import { env } from "./env";
 import { seedDemoAdmin } from "./seed";
 
+const ensureCredentialPassword = async (
+  userId: mongoose.Types.ObjectId,
+  password: string
+) => {
+  const hashedPassword = await hashPassword(password);
+  const db = mongoose.connection.db!;
+  const accounts = db.collection("accounts");
+  const existing = await accounts.findOne({ userId, providerId: "credential" });
+  if (existing) {
+    await accounts.updateOne(
+      { _id: existing._id },
+      {
+        $set: {
+          password: hashedPassword,
+          accountId: existing.accountId ?? userId.toString(),
+          updatedAt: new Date(),
+        },
+      }
+    );
+    return;
+  }
+  await accounts.insertOne({
+    _id: new mongoose.Types.ObjectId(),
+    userId,
+    providerId: "credential",
+    accountId: userId.toString(),
+    password: hashedPassword,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  });
+};
+
 const upsertDemoUser = async (input: {
   email: string;
   name: string;
@@ -22,7 +54,6 @@ const upsertDemoUser = async (input: {
   let user = await User.findOne({ email });
   if (!user) {
     const userId = new mongoose.Types.ObjectId();
-    const hashedPassword = await hashPassword(input.password);
     user = await User.create({
       _id: userId,
       name: input.name,
@@ -35,15 +66,7 @@ const upsertDemoUser = async (input: {
       isBanned: false,
       wishlist: [],
     });
-    await mongoose.connection.db!.collection("accounts").insertOne({
-      _id: new mongoose.Types.ObjectId(),
-      userId,
-      providerId: "credential",
-      accountId: userId.toString(),
-      password: hashedPassword,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    });
+    await ensureCredentialPassword(userId, input.password);
     return user;
   }
 
@@ -55,6 +78,8 @@ const upsertDemoUser = async (input: {
     changed = true;
   }
   if (changed) await user.save();
+  // Always refresh the demo password so existing demo accounts match the brief.
+  await ensureCredentialPassword(user._id as mongoose.Types.ObjectId, input.password);
   return user;
 };
 
