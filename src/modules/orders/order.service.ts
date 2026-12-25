@@ -197,9 +197,18 @@ export const updateOrderStatus = async (
   if (!order) throw new AppError("Order not found", 404);
 
   const isSeller = actor.role === "seller" && order.sellerId.toString() === actor.id;
+  const isBuyer = actor.role === "user" && order.buyerId.toString() === actor.id;
   const isAdmin = actor.role === "admin";
-  if (!isSeller && !isAdmin) {
+  if (!isSeller && !isBuyer && !isAdmin) {
     throw new AppError("You are not allowed to update this order", 403);
+  }
+
+  // Buyers can only mark an order as delivered after it was shipped/confirmed.
+  if (isBuyer && !isAdmin) {
+    const allowedBuyer = ["confirmed", "shipped"];
+    if (body.status !== "delivered" || !allowedBuyer.includes(order.status)) {
+      throw new AppError("Buyers can only mark shipped orders as delivered", 400);
+    }
   }
 
   if (isSeller && !isAdmin) {
