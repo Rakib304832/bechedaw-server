@@ -26,8 +26,9 @@ const envSchema = z.object({
 
   STRIPE_SECRET_KEY: z.string().optional(),
   STRIPE_WEBHOOK_SECRET: z.string().optional(),
-  SSLCOMMERZ_STORE_ID: z.string().optional(),
-  SSLCOMMERZ_STORE_PASS: z.string().optional(),
+  SSLCOMMERZ_MODE: z.enum(["sandbox", "live"]).optional(),
+  SSLCOMMERZ_STORE_ID: z.string().trim().optional(),
+  SSLCOMMERZ_STORE_PASS: z.string().trim().optional(),
 
   GEMINI_API_KEY: z.string().optional(),
 });
@@ -65,5 +66,9 @@ export const env = {
   ...parsed.data,
   BETTER_AUTH_SECRET: betterAuthSecret,
   JWT_SECRET: jwtSecret,
+  // Gateway host is chosen explicitly so NODE_ENV alone cannot couple sandbox
+  // credentials to the live endpoint (or live credentials to the sandbox).
+  SSLCOMMERZ_MODE:
+    parsed.data.SSLCOMMERZ_MODE ?? (isProduction ? "live" : "sandbox"),
 };
 export type Env = typeof env;

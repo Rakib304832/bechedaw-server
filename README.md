@@ -96,11 +96,22 @@ Copy `.env.example` to `.env` and fill in real values (never commit `.env`). All
 | `DEMO_ADMIN_PASSWORD` | No | `Demo123` |
 | `STRIPE_SECRET_KEY` | No | Enables Stripe PaymentIntent initiation |
 | `STRIPE_WEBHOOK_SECRET` | No | Verifies Stripe webhook signatures |
+| `SSLCOMMERZ_MODE` | No | `sandbox` or `live`; defaults to `live` when `NODE_ENV=production`, otherwise `sandbox`. Controls the gateway host independently of `NODE_ENV` |
 | `SSLCOMMERZ_STORE_ID` | No | Required with `SSLCOMMERZ_STORE_PASS` for SSLCommerz |
 | `SSLCOMMERZ_STORE_PASS` | No | Required with `SSLCOMMERZ_STORE_ID` for SSLCommerz |
 | `GEMINI_API_KEY` | No | Enables `POST /api/v1/ai/ask` |
 
 Payment and AI endpoints return `503` when their keys are not configured.
+
+### SSLCommerz credential troubleshooting
+
+"Store Password credential mismatch" or "Store Credential Error Or Store is De-active" means the Store ID / Store Password pair is not valid for the host selected by `SSLCOMMERZ_MODE`:
+
+1. Copy the exact Store ID and Store Password from the **same** SSLCommerz merchant panel (sandbox vs live) and set `SSLCOMMERZ_MODE` to match.
+2. Remove surrounding quotes/trailing spaces from `.env` values (the server trims whitespace automatically).
+3. Confirm the store is active and approved for card/net banking methods in the merchant panel.
+4. For deployed IPN callbacks, set `BETTER_AUTH_URL` to the public HTTPS origin of this API.
+5. Failed initiation attempts are recorded with `status: "failed"` and do not block the buyer from retrying.
 
 ## Demo Accounts
 

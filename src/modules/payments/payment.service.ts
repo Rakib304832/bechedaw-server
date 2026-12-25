@@ -28,11 +28,17 @@ const makeTxnId = (prefix: string) => `${prefix}_${crypto.randomUUID()}`;
 
 const serverUrl = () => env.BETTER_AUTH_URL || `http://localhost:${env.PORT}`;
 
-// SSLCommerz uses separate sandbox and live hosts.
+// SSLCommerz uses separate sandbox and live hosts. SSLCOMMERZ_MODE controls
+// the target independently of NODE_ENV so deployments can use sandbox creds.
 const sslcommerzBase = () =>
-  env.NODE_ENV === "production"
+  env.SSLCOMMERZ_MODE === "live"
     ? "https://securepay.sslcommerz.com"
     : "https://sandbox.sslcommerz.com";
+
+const sslcommerzModeHint = () =>
+  `Configured SSLCommerz mode: ${env.SSLCOMMERZ_MODE} (${sslcommerzBase()}). ` +
+  `Set SSLCOMMERZ_MODE=sandbox|live to match the environment of your Store ID and Store Password, ` +
+  `and remove any extra spaces or quotes from SSLCOMMERZ_STORE_ID / SSLCOMMERZ_STORE_PASS.`;
 
 const assertSslcommerz = () => {
   if (!env.SSLCOMMERZ_STORE_ID || !env.SSLCOMMERZ_STORE_PASS) {
@@ -42,12 +48,36 @@ const assertSslcommerz = () => {
     );
   }
   return {
-    storeId: env.SSLCOMMERZ_STORE_ID,
-    storePass: env.SSLCOMMERZ_STORE_PASS,
+    storeId: env.SSLCOMMERZ_STORE_ID.trim(),
+    storePass: env.SSLCOMMERZ_STORE_PASS.trim(),
   };
 };
 
+const sslcommerzGatewayError = (reason: string) => {
+  const normalized = reason.toLowerCase();
+  const credentialProblem =
+    normalized.includes("credential") ||
+    normalized.includes("store password") ||
+    normalized.includes("store id") ||
+    normalized.includes("store_id") ||
+    normalized.includes("authentication") ||
+    normalized.includes("unauthorized");
+
+  if (credentialProblem) {
+    return new AppError(
+      `SSLCommerz credential mismatch: ${reason}. ${sslcommerzModeHint()}`,
+      503
+    );
+  }
+  return new AppError(`SSLCommerz initiation failed: ${reason}`, 502);
+};
+
 const assertNoActivePayment = async (orderId: Types.ObjectId) => {
+  // Recover initiation attempts that never received a gateway response.
+  await Payment.updateMany(
+    { orderId, status: "pending", createdAt: { $lt: new Date(Date.now() - 30 * 60 * 1000) } },
+    { $set: { status: "failed", gatewayResponse: { reason: "Previous initiation did not complete" } } }
+  );
   const paid = await Payment.findOne({ orderId, status: "paid" }).lean();
   if (paid) throw new AppError("Order is already paid", 409);
   const pending = await Payment.findOne({ orderId, status: "pending" }).lean();
@@ -175,12 +205,13 @@ export const initiateSslcommerzPayment = async (
       );
     }
   } catch (error) {
+    const message = error instanceof Error ? error.message : "Unknown gateway error";
     await Payment.updateOne(
       { _id: payment._id },
       { status: "failed", gatewayResponse: gateway }
     );
-    const message = error instanceof Error ? error.message : "Unknown gateway error";
-    throw new AppError(`SSLCommerz initiation failed: ${message}`, 502);
+    // Status is "failed" (not "pending"), so the buyer can retry immediately.
+    throw sslcommerzGatewayError(message);
   }
 
   await Payment.updateOne(
@@ -349,7 +380,7 @@ export const handleSslcommerzIpn = async (payload: Record<string, unknown>) => {
   if (
     env.SSLCOMMERZ_STORE_ID &&
     payload.store_id &&
-    String(payload.store_id) !== env.SSLCOMMERZ_STORE_ID
+    String(payload.store_id).trim() !== env.SSLCOMMERZ_STORE_ID.trim()
   ) {
     throw new AppError("Invalid store_id", 400);
   }
