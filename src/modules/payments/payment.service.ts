@@ -59,14 +59,10 @@ const assertNoActivePayment = async (orderId: Types.ObjectId) => {
   }
 };
 
-export const initiateStripePayment = async (
-  buyerId: string,
-  body: PaymentInitiateBody
-) => {
-  const s = assertStripe();
-  const order = await Order.findById(body.orderId);
+const assertPayableOrder = (order: any, buyerId: string) => {
   if (!order) throw new AppError("Order not found", 404);
-  if (order.buyerId.toString() !== buyerId) {
+  const buyer = (order.buyerId as any)?._id ?? order.buyerId;
+  if (String(buyer) !== buyerId) {
     throw new AppError("You are not allowed to pay for this order", 403);
   }
   if (order.paymentStatus === "paid") {
@@ -75,22 +71,35 @@ export const initiateStripePayment = async (
   if (["cancelled", "refunded"].includes(order.status)) {
     throw new AppError("Cannot pay for a cancelled/refunded order", 400);
   }
-  await assertNoActivePayment(order._id);
+  if (order.status !== "pending") {
+    throw new AppError("Only pending orders can be paid", 400);
+  }
+};
 
+export const initiateStripePayment = async (
+  buyerId: string,
+  body: PaymentInitiateBody
+) => {
+  const s = assertStripe();
+  const order = await Order.findById(body.orderId);
+  assertPayableOrder(order, buyerId);
+  await assertNoActivePayment(order!._id);
+
+  // Amount is always taken from the DB order, never from client input.
   const intent = await s.paymentIntents.create({
-    amount: Math.round(order.amount * 100),
+    amount: Math.round(order!.amount * 100),
     currency: "bdt",
     metadata: {
-      orderId: order._id.toString(),
+      orderId: order!._id.toString(),
       buyerId,
     },
     automatic_payment_methods: { enabled: true },
   });
 
   const payment = await Payment.create({
-    orderId: order._id,
+    orderId: order!._id,
     transactionId: intent.id,
-    amount: order.amount,
+    amount: order!.amount,
     method: "stripe",
     status: "pending",
     gatewayResponse: { paymentIntentId: intent.id, status: intent.status },
@@ -115,13 +124,7 @@ export const initiateSslcommerzPayment = async (
   if (!order) throw new AppError("Order not found", 404);
   const buyer = order.buyerId as any;
   const buyerObjectId = String(buyer?._id ?? buyer);
-  if (buyerObjectId !== buyerId) {
-    throw new AppError("You are not allowed to pay for this order", 403);
-  }
-  if (order.paymentStatus === "paid") throw new AppError("Order is already paid", 409);
-  if (["cancelled", "refunded"].includes(order.status)) {
-    throw new AppError("Cannot pay for a cancelled/refunded order", 400);
-  }
+  assertPayableOrder({ ...order.toObject(), buyerId: buyerObjectId }, buyerId);
   await assertNoActivePayment(order._id);
 
   const tranId = makeTxnId("ssl");
@@ -198,6 +201,23 @@ const markPaid = async (transactionId: string, gatewayResponse: unknown) => {
   if (!payment) return null;
   if (payment.status === "paid") return payment;
 
+  const existingOrder = await Order.findById(payment.orderId).select("status paymentStatus").lean();
+  if (!existingOrder) return null;
+  if (["cancelled", "refunded"].includes(existingOrder.status)) {
+    await Payment.updateOne(
+      { _id: payment._id },
+      { status: "failed", gatewayResponse: { ...(gatewayResponse as object || {}), reason: "order_cancelled" } }
+    );
+    return null;
+  }
+  if (existingOrder.paymentStatus === "paid") {
+    await Payment.updateOne(
+      { _id: payment._id },
+      { status: "failed", gatewayResponse: { ...(gatewayResponse as object || {}), reason: "duplicate_payment_for_order" } }
+    );
+    return null;
+  }
+
   try {
     payment.status = "paid";
     payment.gatewayResponse = gatewayResponse as Record<string, unknown>;
@@ -217,9 +237,9 @@ const markPaid = async (transactionId: string, gatewayResponse: unknown) => {
     throw error;
   }
 
-  // Atomic claim: only the first successful payment can confirm the order.
+  // Atomic claim: only the first successful payment can confirm a pending, unpaid order.
   const order = await Order.findOneAndUpdate(
-    { _id: payment.orderId, paymentStatus: { $ne: "paid" } },
+    { _id: payment.orderId, paymentStatus: { $ne: "paid" }, status: "pending" },
     { paymentStatus: "paid", status: "confirmed" },
     { new: true }
   );
@@ -260,7 +280,7 @@ const markFailed = async (transactionId: string, gatewayResponse: unknown) => {
   );
   if (payment) {
     const order = await Order.findOneAndUpdate(
-      { _id: payment.orderId, paymentStatus: { $ne: "paid" } },
+      { _id: payment.orderId, paymentStatus: { $ne: "paid" }, status: { $nin: ["cancelled", "refunded"] } },
       { paymentStatus: "failed" },
       { new: true }
     );
