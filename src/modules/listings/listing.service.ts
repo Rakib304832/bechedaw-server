@@ -190,6 +190,9 @@ export const deleteListing = async (
   if (!isOwner && actor.role !== "admin") {
     throw new AppError("You are not allowed to delete this listing", 403);
   }
+  if (actor.role !== "admin" && actor.role !== "seller") {
+    throw new AppError("Only sellers and admins can delete listings", 403);
+  }
 
   // Soft delete: orders and reviews referencing this listing stay readable.
   listing.isDeleted = true;

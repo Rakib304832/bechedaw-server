@@ -4,6 +4,7 @@ export const categoryCreateSchema = z.object({
   name: z.string().trim().min(2).max(100),
   description: z.string().trim().max(1000).optional(),
   image: z.string().trim().max(500).optional(),
+  isActive: z.boolean().optional(),
 });
 
 export const categoryUpdateSchema = categoryCreateSchema

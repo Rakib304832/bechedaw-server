@@ -53,10 +53,10 @@ router.patch(
   validateRequest({ params: listingIdParamSchema, body: listingUpdateSchema }),
   update
 );
+// Owners, approved sellers, and admins (inappropriate-listing moderation) may delete.
 router.delete(
   "/:id",
   requireAuth,
-  requireApprovedSeller,
   validateRequest({ params: listingIdParamSchema }),
   remove
 );
