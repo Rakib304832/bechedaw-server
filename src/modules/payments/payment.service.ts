@@ -481,6 +481,8 @@ const isValidSslcommerzStatus = (status: string) =>
   ["VALID", "VALIDATED"].includes(status.toUpperCase());
 
 const verifySslcommerzPayload = async (payload: Record<string, unknown>) => {
+  // Gateway callbacks are public and attacker-controllable: only the tran_id
+  // is used to look up our own Payment record, never the posted amount/status.
   const tranId = String(payload.tran_id ?? "");
   const status = String(payload.status ?? "").toUpperCase();
   if (!tranId) throw new AppError("Missing tran_id", 400);
@@ -546,6 +548,8 @@ export const handleSslcommerzIpn = async (payload: Record<string, unknown>) => {
 };
 
 export const handleSslcommerzSuccess = async (payload: Record<string, unknown>) => {
+  // Gateway posts form data to a browser; always redirect (303) to the client
+  // even when validation fails, so users never see a raw JSON error page.
   const tranId = String(payload.tran_id ?? "");
   try {
     const result = await verifySslcommerzPayload(payload);
