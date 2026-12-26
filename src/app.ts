@@ -22,6 +22,7 @@ import paymentRoutes from "./modules/payments/payment.routes";
 import reviewRoutes from "./modules/reviews/review.routes";
 import sellerAppRoutes from "./modules/sellerApplications/sellerApp.routes";
 import userRoutes from "./modules/users/user.routes";
+import adminRoutes from "./modules/admin/admin.routes"; // Added admin routes
 
 const CUSTOM_AUTH_ROUTES = new Set([
   "/api/v1/auth/register",
@@ -51,6 +52,7 @@ export const createApp = (): Application => {
       allowedHeaders: ["Content-Type", "Authorization", "stripe-signature"],
     })
   );
+
   // Prevent hung requests from leaving clients stuck on "Submitting...".
   app.use(requestTimeout(25_000));
   app.use(helmet());
@@ -69,13 +71,17 @@ export const createApp = (): Application => {
   });
 
   // Stripe webhook must receive the raw body for signature verification.
-  app.use("/api/v1/payments/stripe/webhook", express.raw({ type: "application/json" }));
+  app.use(
+    "/api/v1/payments/stripe/webhook",
+    express.raw({ type: "application/json" })
+  );
 
   // Skip JSON parsing for Stripe webhook (raw body already captured above).
   app.use((req: Request, res: Response, next) => {
     if (req.originalUrl === "/api/v1/payments/stripe/webhook") return next();
     return express.json({ limit: "1mb" })(req, res, next);
   });
+
   app.use(express.urlencoded({ extended: true }));
 
   // Sensitive endpoints: basic in-memory per-IP throttling.
@@ -84,17 +90,6 @@ export const createApp = (): Application => {
 
   app.use("/health", healthRoutes);
   app.use("/api/v1/health", healthRoutes);
-
-  app.get("/", (_req: Request, res: Response) => {
-    res.status(200).json({
-      success: true,
-      message: "Welcome to Bechedaw API",
-      data: {
-        version: "v1",
-        health: "/health",
-      },
-    });
-  });
 
   // Apply auth rate limiting to custom register/login before the auth router.
   app.post("/api/v1/auth/register", authLimiter);
@@ -112,6 +107,7 @@ export const createApp = (): Application => {
   app.use("/api/v1/users", userRoutes);
   app.use("/api/v1/conversations", messagingRoutes);
   app.use("/api/v1/notifications", notificationRoutes);
+  app.use("/api/v1/admin", adminRoutes); // Added admin routes
   app.use("/api/v1", docsRoutes);
 
   // 404 + global error handlers must be registered last.
