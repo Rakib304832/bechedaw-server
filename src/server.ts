@@ -4,6 +4,7 @@ import { getAuth } from "./config/better-auth";
 import { connectDB, disconnectDB } from "./config/db";
 import { env } from "./config/env";
 import { seedDemoAdmin } from "./config/seed";
+import { backfillPendingSellerApplications } from "./modules/sellerApplications/sellerApp.service";
 
 const startServer = async () => {
   try {
@@ -18,6 +19,7 @@ const startServer = async () => {
 
     // Idempotent demo admin: admin@bechedaw.demo / demo123
     await seedDemoAdmin();
+    await backfillPendingSellerApplications();
 
     const app = createApp();
 

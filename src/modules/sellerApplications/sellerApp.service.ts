@@ -12,6 +12,34 @@ import {
   SellerAppQuery,
 } from "./sellerApp.validator";
 
+/**
+ * Startup backfill: legacy pending sellers created before applications existed
+ * get a single pending application with contract defaults. Idempotent because
+ * an existing application for the user is never duplicated.
+ */
+export const backfillPendingSellerApplications = async () => {
+  const pendingSellers = await User.find({
+    role: "seller",
+    sellerStatus: "pending",
+  })
+    .select("_id name businessName")
+    .lean();
+  let created = 0;
+  for (const seller of pendingSellers) {
+    const existing = await SellerApplication.exists({ userId: seller._id });
+    if (existing) continue;
+    await SellerApplication.create({
+      userId: seller._id,
+      businessName: seller.businessName?.trim() || seller.name,
+      businessDescription: "Registered as a seller.",
+      nidOrDocument: "Not provided",
+      status: "pending",
+    });
+    created += 1;
+  }
+  return created;
+};
+
 export const submitApplication = async (
   userId: string,
   body: SellerAppCreateBody
@@ -38,10 +66,10 @@ export const submitApplication = async (
     existing.set({ ...body, status: "pending" });
     await existing.save();
 
-    // Keep user profile fields in sync.
+    // Keep user profile fields in sync; applicants keep role=user until
+    // approval, while registered pending sellers keep role=seller.
     user.businessName = body.businessName;
     user.businessDescription = body.businessDescription;
-    user.role = "seller";
     user.sellerStatus = "pending";
     await user.save();
 
@@ -55,7 +83,6 @@ export const submitApplication = async (
 
   user.businessName = body.businessName;
   user.businessDescription = body.businessDescription;
-  user.role = "seller";
   user.sellerStatus = "pending";
   await user.save();
 

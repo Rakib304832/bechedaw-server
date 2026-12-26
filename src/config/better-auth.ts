@@ -96,6 +96,30 @@ export const getAuth = (): AuthInstance => {
               },
             };
           },
+          // Contract: intent=sell creates role=seller, sellerStatus=pending AND
+          // a pending SellerApplication with safe defaults when details are omitted.
+          after: async (user) => {
+            if (
+              (user as Record<string, unknown>).role !== "seller" ||
+              (user as Record<string, unknown>).sellerStatus !== "pending"
+            ) {
+              return;
+            }
+            const { SellerApplication } = await import(
+              "../modules/sellerApplications/sellerApp.model"
+            );
+            const builder = (user as Record<string, unknown>).businessName;
+            await SellerApplication.create({
+              userId: user.id,
+              businessName:
+                typeof builder === "string" && builder.trim()
+                  ? builder.trim()
+                  : user.name,
+              businessDescription: "Registered as a seller.",
+              nidOrDocument: "Not provided",
+              status: "pending",
+            });
+          },
         },
       },
       session: {
