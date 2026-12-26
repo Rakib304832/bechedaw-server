@@ -7,6 +7,7 @@ import {
 } from "../../utils/pagination";
 import { Category } from "../categories/category.model";
 import { sendNotification } from "../notifications/notification.service";
+import { Order } from "../orders/order.model";
 import { expireUnpaidOrders } from "../orders/order.service";
 import { Listing } from "./listing.model";
 import {
@@ -100,8 +101,19 @@ export const getListingById = async (
     populatedSeller?._id?.toString() ?? populatedSeller?.toString?.();
   const isOwner = viewer?.id === sellerId;
   const isAdmin = viewer?.role === "admin";
+  // Contract: a buyer who placed an order for this listing may also view it
+  // even after it became sold or pending.
+  const isOrderBuyer =
+    !isPublic && !isOwner && !isAdmin && viewer?.id
+      ? Boolean(
+          await Order.exists({
+            listingId: listing._id,
+            buyerId: new Types.ObjectId(viewer.id),
+          })
+        )
+      : false;
 
-  if (!isPublic && !isOwner && !isAdmin) {
+  if (!isPublic && !isOwner && !isAdmin && !isOrderBuyer) {
     throw new AppError("Listing not found", 404);
   }
 

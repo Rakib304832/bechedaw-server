@@ -11,6 +11,34 @@ declare global {
   }
 }
 
+/**
+ * Optional bearer auth for public routes that still need to know the viewer
+ * (e.g. listing details where the owner, admin or an order buyer may see
+ * non-approved items). Invalid/missing tokens simply leave req.user undefined.
+ */
+export const optionalAuth = async (
+  req: Request,
+  _res: Response,
+  next: NextFunction
+) => {
+  try {
+    const header = req.headers.authorization;
+    if (!header?.startsWith("Bearer ")) return next();
+    const token = header.slice(7).trim();
+    if (!token) return next();
+
+    const payload = await verifyBearerToken(token);
+    if (!payload?.sub) return next();
+    const user = await User.findById(payload.sub).lean();
+    if (user && !user.isBanned) {
+      req.user = user as unknown as IUser;
+    }
+    next();
+  } catch (error) {
+    next(error);
+  }
+};
+
 export const requireAuth = async (
   req: Request,
   _res: Response,

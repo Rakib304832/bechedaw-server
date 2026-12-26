@@ -1,5 +1,6 @@
 import { Router } from "express";
 import {
+  optionalAuth,
   requireAuth,
   requireApprovedSeller,
   requireRole,
@@ -37,7 +38,13 @@ router.get(
   validateRequest({ query: myListingsQuerySchema }),
   getMine
 );
-router.get("/:id", validateRequest({ params: listingIdParamSchema }), getById);
+// Optional auth lets the owner, admin or an order buyer see non-approved listings.
+router.get(
+  "/:id",
+  optionalAuth,
+  validateRequest({ params: listingIdParamSchema }),
+  getById
+);
 
 router.post(
   "/",
