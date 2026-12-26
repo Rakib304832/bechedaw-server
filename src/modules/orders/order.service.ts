@@ -61,7 +61,7 @@ export const createOrder = async (buyerId: string, body: OrderCreateBody) => {
     // Restore the listing if order creation fails after reservation.
     await Listing.updateOne(
       { _id: listing._id, status: "sold" },
-      { $set: { status: "active" } }
+      { $set: { status: "approved" } }
     ).catch(() => undefined);
     throw error;
   }
@@ -71,6 +71,13 @@ export const createOrder = async (buyerId: string, body: OrderCreateBody) => {
     type: "order",
     title: "New order received",
     body: `${listing.title} was ordered for ${order.amount} BDT.`,
+    entityId: order._id,
+  }).catch(() => undefined);
+  void sendNotification({
+    userId: buyerId,
+    type: "order",
+    title: "Order placed",
+    body: `Your order for ${listing.title} was placed. Complete payment to confirm it.`,
     entityId: order._id,
   }).catch(() => undefined);
 
@@ -182,12 +189,6 @@ export const getOrderById = async (id: string, actor: Actor) => {
   return order;
 };
 
-const SELLER_TRANSITIONS: Record<string, string[]> = {
-  pending: ["confirmed", "cancelled"],
-  confirmed: ["shipped", "cancelled"],
-  shipped: ["delivered"],
-};
-
 export const updateOrderStatus = async (
   id: string,
   actor: Actor,
@@ -196,51 +197,83 @@ export const updateOrderStatus = async (
   const order = await Order.findById(id);
   if (!order) throw new AppError("Order not found", 404);
 
-  const isSeller = actor.role === "seller" && order.sellerId.toString() === actor.id;
-  const isBuyer = actor.role === "user" && order.buyerId.toString() === actor.id;
+  const isOrderSeller = order.sellerId.toString() === actor.id;
+  const isOrderBuyer = order.buyerId.toString() === actor.id;
   const isAdmin = actor.role === "admin";
-  if (!isSeller && !isBuyer && !isAdmin) {
+  if (!isOrderSeller && !isOrderBuyer && !isAdmin) {
     throw new AppError("You are not allowed to update this order", 403);
   }
 
-  // Buyers can only mark an order as delivered after it was shipped/confirmed.
-  if (isBuyer && !isAdmin) {
-    const allowedBuyer = ["confirmed", "shipped"];
-    if (body.status !== "delivered" || !allowedBuyer.includes(order.status)) {
-      throw new AppError("Buyers can only mark shipped orders as delivered", 400);
-    }
+  const next = body.status;
+
+  // Contract: pending -> confirmed happens ONLY after server-side payment verification.
+  if (next === "confirmed" || next === "pending") {
+    throw new AppError("Order status cannot be set manually to this value", 400);
   }
 
-  if (isSeller && !isAdmin) {
-    const allowed = SELLER_TRANSITIONS[order.status] ?? [];
-    if (!allowed.includes(body.status)) {
-      throw new AppError(
-        `Seller cannot change order status from '${order.status}' to '${body.status}'`,
-        400
-      );
+  // Contract: paid orders cannot be cancelled by PATCH. Only admin refund.
+  if (next === "cancelled") {
+    if (order.paymentStatus === "paid") {
+      throw new AppError("Paid orders cannot be cancelled. Request an admin refund.", 400);
     }
+    if (!(order.status === "pending" && order.paymentStatus === "unpaid")) {
+      throw new AppError("Only unpaid pending orders can be cancelled", 400);
+    }
+    // unpaid pending -> cancelled: order's buyer, order's seller, or admin.
+    // (already authorized above)
+  } else if (next === "shipped") {
+    // confirmed -> shipped: order's seller.
+    if (!isOrderSeller && !isAdmin) {
+      throw new AppError("Only the order seller can mark an order as shipped", 403);
+    }
+    if (order.status !== "confirmed") {
+      throw new AppError("Only confirmed orders can be marked as shipped", 400);
+    }
+  } else if (next === "delivered") {
+    // shipped -> delivered: order's buyer or seller.
+    if (!isOrderBuyer && !isOrderSeller && !isAdmin) {
+      throw new AppError("Only the buyer or seller of this order can mark it delivered", 403);
+    }
+    if (order.status !== "shipped") {
+      throw new AppError("Only shipped orders can be marked as delivered", 400);
+    }
+  } else if (next === "refunded") {
+    // Refunded is handled by the admin refund endpoint; block manual PATCH.
+    throw new AppError("Refunds must be processed through the refund endpoint", 400);
+  } else {
+    throw new AppError("Unsupported order status transition", 400);
   }
 
-  // If cancelled/refunded before delivery, release the listing back to active.
+  // If cancelled/refunded before delivery, release the listing back to approved.
   if (
-    ["cancelled", "refunded"].includes(body.status) &&
+    ["cancelled", "refunded"].includes(next) &&
     ["pending", "confirmed", "shipped"].includes(order.status)
   ) {
-    await Listing.updateOne({ _id: order.listingId }, { status: "active" });
+    await Listing.updateOne({ _id: order.listingId, status: "sold" }, { status: "approved" });
   }
 
   const previousStatus = order.status;
-  order.status = body.status as any;
-  if (body.status === "refunded") order.paymentStatus = "refunded";
+  order.status = next as any;
   await order.save();
 
+  const title = `Order ${next}`;
+  const bodyText = `Order status changed from ${previousStatus} to ${next}.`;
   void sendNotification({
     userId: order.buyerId.toString(),
     type: "order",
-    title: `Order ${body.status}`,
-    body: `Order status changed from ${previousStatus} to ${body.status}.`,
+    title,
+    body: bodyText,
     entityId: order._id,
   }).catch(() => undefined);
+  if (order.sellerId.toString() !== order.buyerId.toString()) {
+    void sendNotification({
+      userId: order.sellerId.toString(),
+      type: "order",
+      title,
+      body: bodyText,
+      entityId: order._id,
+    }).catch(() => undefined);
+  }
 
   return order;
 };

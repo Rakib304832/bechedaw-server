@@ -28,6 +28,19 @@ const makeTxnId = (prefix: string) => `${prefix}_${crypto.randomUUID()}`;
 
 const serverUrl = () => env.BETTER_AUTH_URL || `http://localhost:${env.PORT}`;
 
+const clientBase = () => env.CLIENT_URL.replace(/\/$/, "");
+
+const paymentRedirectUrl = (status: "success" | "fail" | "cancel", orderId?: string) => {
+  const url = new URL(`/payment/${status}`, `${clientBase()}/`);
+  if (orderId) url.searchParams.set("orderId", orderId);
+  return url.toString();
+};
+
+const getOrderIdForTransaction = async (tranId: string) => {
+  const payment = await Payment.findOne({ transactionId: tranId }).select("orderId").lean();
+  return payment?.orderId?.toString();
+};
+
 // SSLCommerz uses separate sandbox and live hosts. SSLCOMMERZ_MODE controls
 // the target independently of NODE_ENV so deployments can use sandbox creds.
 const sslcommerzBaseFor = (mode: "sandbox" | "live") =>
@@ -117,13 +130,19 @@ const assertNoActivePayment = async (orderId: Types.ObjectId) => {
   );
   const paid = await Payment.findOne({ orderId, status: "paid" }).lean();
   if (paid) throw new AppError("Order is already paid", 409);
-  const pending = await Payment.findOne({ orderId, status: "pending" }).lean();
-  if (pending) {
-    throw new AppError(
-      "A payment is already pending for this order. Complete it or wait for it to expire.",
-      409
-    );
-  }
+
+  // A retry is allowed: supersede any older pending attempt so the new one can proceed.
+  // Late success for a superseded attempt is still accepted in markPaid if the order is unpaid.
+  await Payment.updateMany(
+    { orderId, status: "pending" },
+    {
+      $set: {
+        status: "failed",
+        "gatewayResponse.reason": "superseded_by_retry",
+        "gatewayResponse.supersededAt": new Date().toISOString(),
+      },
+    }
+  );
 };
 
 const assertPayableOrder = (order: any, buyerId: string) => {
@@ -211,9 +230,10 @@ export const initiateSslcommerzPayment = async (
     total_amount: order.amount.toFixed(2),
     currency: "BDT",
     tran_id: tranId,
-    success_url: `${env.CLIENT_URL}/payment/success?orderId=${order._id}`,
-    fail_url: `${env.CLIENT_URL}/payment/fail?orderId=${order._id}`,
-    cancel_url: `${env.CLIENT_URL}/payment/cancel?orderId=${order._id}`,
+    // Point gateway callbacks at the server so we can verify before redirecting to the client.
+    success_url: `${serverUrl()}/api/v1/payments/sslcommerz/success`,
+    fail_url: `${serverUrl()}/api/v1/payments/sslcommerz/fail`,
+    cancel_url: `${serverUrl()}/api/v1/payments/sslcommerz/cancel`,
     ipn_url: `${serverUrl()}/api/v1/payments/sslcommerz/ipn`,
     shipping_method: "NO",
     product_name: listing?.title ?? "Bechedaw order",
@@ -290,7 +310,7 @@ const markPaid = async (transactionId: string, gatewayResponse: unknown) => {
   if (!payment) return null;
   if (payment.status === "paid") return payment;
 
-  const existingOrder = await Order.findById(payment.orderId).select("status paymentStatus").lean();
+  const existingOrder = await Order.findById(payment.orderId).select("status paymentStatus buyerId").lean();
   if (!existingOrder) return null;
   if (["cancelled", "refunded"].includes(existingOrder.status)) {
     await Payment.updateOne(
@@ -355,6 +375,13 @@ const markPaid = async (transactionId: string, gatewayResponse: unknown) => {
     type: "payment",
     title: "Payment confirmed",
     body: `Payment of ${order.amount} BDT was confirmed.`,
+    entityId: payment._id,
+  }).catch(() => undefined);
+  void sendNotification({
+    userId: order.sellerId.toString(),
+    type: "payment",
+    title: "Order paid",
+    body: `An order was paid (${order.amount} BDT). Please prepare it for shipment.`,
     entityId: payment._id,
   }).catch(() => undefined);
 
@@ -450,8 +477,10 @@ const validateSslcommerzPayment = async (
   return data;
 };
 
-// SSLCommerz sends IPN/validation as form-encoded or JSON depending on integration.
-export const handleSslcommerzIpn = async (payload: Record<string, unknown>) => {
+const isValidSslcommerzStatus = (status: string) =>
+  ["VALID", "VALIDATED"].includes(status.toUpperCase());
+
+const verifySslcommerzPayload = async (payload: Record<string, unknown>) => {
   const tranId = String(payload.tran_id ?? "");
   const status = String(payload.status ?? "").toUpperCase();
   if (!tranId) throw new AppError("Missing tran_id", 400);
@@ -466,14 +495,14 @@ export const handleSslcommerzIpn = async (payload: Record<string, unknown>) => {
 
   const payment = await Payment.findOne({ transactionId: tranId });
   // Unknown transaction: acknowledge so the gateway does not retry forever.
-  if (!payment) return { received: true, status: "ignored" };
-  if (payment.status === "paid") return { received: true, status: "paid" };
+  if (!payment) return { received: true, status: "ignored", payment: null, tranId };
+  if (payment.status === "paid") return { received: true, status: "paid", payment, tranId };
 
-  if (["VALID", "VALIDATED"].includes(status)) {
+  if (isValidSslcommerzStatus(status)) {
     const valId = String(payload.val_id ?? "");
     if (!valId) throw new AppError("Missing val_id for validation", 400);
 
-    // Never trust the IPN body: verify with the gateway validation API
+    // Never trust the callback/IPN body: verify with the gateway validation API
     // using the same SSLCommerz environment that created the session.
     const recordedMode = (payment.gatewayResponse as Record<string, any> | undefined)
       ?.sslcommerzMode;
@@ -483,7 +512,7 @@ export const handleSslcommerzIpn = async (payload: Record<string, unknown>) => {
         : env.SSLCOMMERZ_MODE ?? "sandbox";
     const validation = await validateSslcommerzPayment(valId, mode);
     const validatedStatus = String(validation.status ?? "").toUpperCase();
-    if (!["VALID", "VALIDATED"].includes(validatedStatus)) {
+    if (!isValidSslcommerzStatus(validatedStatus)) {
       throw new AppError("SSLCommerz payment could not be validated", 400);
     }
     if (validation.tran_id && String(validation.tran_id) !== tranId) {
@@ -496,18 +525,75 @@ export const handleSslcommerzIpn = async (payload: Record<string, unknown>) => {
       throw new AppError("SSLCommerz amount mismatch", 400);
     }
 
-    await markPaid(tranId, { ...payload, validation });
-    return { received: true, status: "paid" };
+    const settled = await markPaid(tranId, { ...payload, validation, verifiedAt: new Date().toISOString() });
+    return { received: true, status: settled ? "paid" : "ignored", payment: settled ?? payment, tranId };
   }
 
   if (["FAILED", "CANCELLED", "UNATTEMPTED", "EXPIRED"].includes(status)) {
-    await markFailed(tranId, payload);
-    return { received: true, status: "failed" };
+    const failed = await markFailed(tranId, payload);
+    return { received: true, status: "failed", payment: failed ?? payment, tranId };
   }
 
   // Pending/other: record but don't flip order
   await Payment.updateOne({ transactionId: tranId }, { gatewayResponse: payload });
-  return { received: true, status: status.toLowerCase() || "pending" };
+  return { received: true, status: status.toLowerCase() || "pending", payment, tranId };
+};
+
+// SSLCommerz sends IPN/validation as form-encoded or JSON depending on integration.
+export const handleSslcommerzIpn = async (payload: Record<string, unknown>) => {
+  const result = await verifySslcommerzPayload(payload);
+  return { received: result.received, status: result.status };
+};
+
+export const handleSslcommerzSuccess = async (payload: Record<string, unknown>) => {
+  const tranId = String(payload.tran_id ?? "");
+  try {
+    const result = await verifySslcommerzPayload(payload);
+    const orderId =
+      (result.payment as any)?.orderId?.toString?.() ||
+      (await getOrderIdForTransaction(result.tranId || tranId));
+    if (result.status === "paid") {
+      return { redirectUrl: paymentRedirectUrl("success", orderId) };
+    }
+    return { redirectUrl: paymentRedirectUrl("fail", orderId) };
+  } catch (error) {
+    // Never return JSON to the browser on gateway callback; send user to a safe client page.
+    const orderId = tranId ? await getOrderIdForTransaction(tranId) : undefined;
+    console.error("[sslcommerz] success callback verification error", error);
+    return { redirectUrl: paymentRedirectUrl("fail", orderId) };
+  }
+};
+
+export const handleSslcommerzFail = async (payload: Record<string, unknown>) => {
+  const tranId = String(payload.tran_id ?? "");
+  try {
+    const result = await verifySslcommerzPayload(payload);
+    const orderId =
+      (result.payment as any)?.orderId?.toString?.() ||
+      (await getOrderIdForTransaction(result.tranId || tranId));
+    return { redirectUrl: paymentRedirectUrl("fail", orderId) };
+  } catch (error) {
+    const orderId = tranId ? await getOrderIdForTransaction(tranId) : undefined;
+    console.error("[sslcommerz] fail callback error", error);
+    return { redirectUrl: paymentRedirectUrl("fail", orderId) };
+  }
+};
+
+export const handleSslcommerzCancel = async (payload: Record<string, unknown>) => {
+  const tranId = String(payload.tran_id ?? "");
+  try {
+    const result = await verifySslcommerzPayload(payload);
+    const orderId =
+      (result.payment as any)?.orderId?.toString?.() ||
+      (await getOrderIdForTransaction(result.tranId || tranId));
+    // If verification shows it's actually paid (e.g. user hit cancel after pay), honor verified state.
+    if (result.status === "paid") return { redirectUrl: paymentRedirectUrl("success", orderId) };
+    return { redirectUrl: paymentRedirectUrl("cancel", orderId) };
+  } catch (error) {
+    const orderId = tranId ? await getOrderIdForTransaction(tranId) : undefined;
+    console.error("[sslcommerz] cancel callback error", error);
+    return { redirectUrl: paymentRedirectUrl("cancel", orderId) };
+  }
 };
 
 export const listMyPayments = async (buyerId: string, query: PaymentListQuery) => {
@@ -638,12 +724,19 @@ export const refundPayment = async (id: string) => {
     { new: true }
   );
   if (order) {
-    await Listing.updateOne({ _id: order.listingId }, { status: "active" });
+    await Listing.updateOne({ _id: order.listingId }, { status: "approved" });
     void sendNotification({
       userId: order.buyerId.toString(),
       type: "payment",
       title: "Payment refunded",
       body: `A refund of ${payment.amount} BDT was issued for your order.`,
+      entityId: payment._id,
+    }).catch(() => undefined);
+    void sendNotification({
+      userId: order.sellerId.toString(),
+      type: "payment",
+      title: "Order refunded",
+      body: `Order payment (${payment.amount} BDT) was refunded by admin.`,
       entityId: payment._id,
     }).catch(() => undefined);
   }

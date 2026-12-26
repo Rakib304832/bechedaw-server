@@ -2,7 +2,10 @@
 import { sendSuccess } from "../../utils/apiResponse";
 import {
   getPaymentById,
+  handleSslcommerzCancel,
+  handleSslcommerzFail,
   handleSslcommerzIpn,
+  handleSslcommerzSuccess,
   handleStripeWebhook,
   initiateSslcommerzPayment,
   initiateStripePayment,
@@ -39,6 +42,21 @@ export const stripeWebhook = async (req: Request, res: Response) => {
 export const sslcommerzIpn = async (req: Request, res: Response) => {
   const result = await handleSslcommerzIpn(req.body as Record<string, unknown>);
   return sendSuccess(res, result, "IPN received");
+};
+
+export const sslcommerzSuccess = async (req: Request, res: Response) => {
+  const result = await handleSslcommerzSuccess(req.body as Record<string, unknown>);
+  return res.redirect(303, result.redirectUrl);
+};
+
+export const sslcommerzFail = async (req: Request, res: Response) => {
+  const result = await handleSslcommerzFail(req.body as Record<string, unknown>);
+  return res.redirect(303, result.redirectUrl);
+};
+
+export const sslcommerzCancel = async (req: Request, res: Response) => {
+  const result = await handleSslcommerzCancel(req.body as Record<string, unknown>);
+  return res.redirect(303, result.redirectUrl);
 };
 
 export const myPayments = async (req: Request, res: Response) => {

@@ -11,8 +11,11 @@ import {
   myPayments,
   refund,
   sellerPayments,
+  sslcommerzCancel,
+  sslcommerzFail,
   sslcommerzInitiate,
   sslcommerzIpn,
+  sslcommerzSuccess,
   stripeInitiate,
   stripeWebhook,
 } from "./payment.controller";
@@ -38,10 +41,13 @@ router.post(
   sslcommerzInitiate
 );
 
-// Webhooks (no auth; verified by signature/store id).
+// Webhooks / gateway callbacks (no auth; verified server-side).
 // Stripe raw body is mounted at app level for this exact path.
 router.post("/stripe/webhook", stripeWebhook);
 router.post("/sslcommerz/ipn", sslcommerzIpn);
+router.post("/sslcommerz/success", sslcommerzSuccess);
+router.post("/sslcommerz/fail", sslcommerzFail);
+router.post("/sslcommerz/cancel", sslcommerzCancel);
 
 router.get(
   "/mine",
