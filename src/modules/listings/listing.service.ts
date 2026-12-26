@@ -16,6 +16,7 @@ import {
   ListingUpdateBody,
   MyListingsQuery,
   AdminListingQuery,
+  AdminAllListingsQuery,
 } from "./listing.validator";
 
 const SORT_MAP: Record<string, Record<string, 1 | -1>> = {
@@ -34,11 +35,24 @@ const SORT_FIELD_MAP: Record<ListingQuery["sort"], string> = {
   popular: "views",
 };
 
+/**
+ * Legacy "active" listings are migrated to the contract's "approved" status.
+ * Uses the raw driver so Mongoose's enum validator does not reject the query.
+ */
+export const migrateLegacyActiveListings = async () => {
+  const db = (await import("mongoose")).default.connection.db;
+  if (!db) return 0;
+  const result = await db
+    .collection("listings")
+    .updateMany({ status: "active" }, { $set: { status: "approved" } });
+  return result.modifiedCount;
+};
+
 export const browseListings = async (query: ListingQuery) => {
   // Return listings from expired unpaid orders before showing public results.
   await expireUnpaidOrders();
   const filter: Record<string, unknown> = {
-    status: { $in: ["approved", "active"] },
+    status: "approved",
     isDeleted: { $ne: true },
   };
 
@@ -90,9 +104,7 @@ export const getListingById = async (
 
   if (!listing) throw new AppError("Listing not found", 404);
 
-  const isPublic =
-    !listing.isDeleted &&
-    (listing.status === "approved" || listing.status === "active");
+  const isPublic = !listing.isDeleted && listing.status === "approved";
   const populatedSeller = listing.sellerId as unknown as {
     _id?: Types.ObjectId;
     toString?: () => string;
@@ -182,6 +194,19 @@ export const updateListing = async (
     throw new AppError("You are not allowed to update this listing", 403);
   }
 
+  // Contract: a sold listing cannot be relisted by editing it, and any listing
+  // with an open order must stay immutable until that order is settled.
+  if (listing.status === "sold") {
+    throw new AppError("Sold listings cannot be edited", 409);
+  }
+  const openOrder = await Order.exists({
+    listingId: listing._id,
+    status: { $in: ["pending", "confirmed", "shipped"] },
+  });
+  if (openOrder) {
+    throw new AppError("Listing has an open order and cannot be edited", 409);
+  }
+
   if (body.categoryId) {
     const category = await Category.findById(body.categoryId).lean();
     if (!category || !category.isActive) {
@@ -258,6 +283,29 @@ export const featureListing = async (id: string, feature: boolean) => {
   listing.isFeatured = feature;
   await listing.save();
   return listing;
+};
+
+export const listAllAdminListings = async (query: AdminAllListingsQuery) => {
+  const filter: Record<string, unknown> = { isDeleted: { $ne: true } };
+  if (query.status) filter.status = query.status;
+  if (query.search) {
+    const rx = new RegExp(escapeRegex(query.search), "i");
+    filter.$or = [{ title: rx }, { description: rx }];
+  }
+
+  const paginationOptions = parsePagination(query.page, query.limit);
+  const [items, total] = await Promise.all([
+    Listing.find(filter)
+      .sort(SORT_MAP[query.sort])
+      .skip(paginationOptions.skip)
+      .limit(paginationOptions.limit)
+      .populate("categoryId", "name")
+      .populate("sellerId", "name businessName")
+      .lean(),
+    Listing.countDocuments(filter),
+  ]);
+
+  return { items, pagination: buildPaginationMeta(total, paginationOptions) };
 };
 
 export const listPendingListings = async (query: AdminListingQuery) => {

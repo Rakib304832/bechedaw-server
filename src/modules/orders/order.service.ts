@@ -82,7 +82,7 @@ export const createOrder = async (buyerId: string, body: OrderCreateBody) => {
     {
       _id: body.listingId,
       isDeleted: { $ne: true },
-      status: { $in: ["approved", "active"] },
+      status: "approved",
       sellerId: { $ne: new Types.ObjectId(buyerId) },
     },
     { $set: { status: "sold" } },

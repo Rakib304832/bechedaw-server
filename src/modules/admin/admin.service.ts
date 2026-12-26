@@ -19,7 +19,7 @@ export const adminDashboardService = {
       User.countDocuments({ role: "seller" }),
       Listing.countDocuments(),
       Order.countDocuments(),
-      Listing.countDocuments({ status: "active", isDeleted: false }),
+      Listing.countDocuments({ status: "approved", isDeleted: false }),
       Listing.countDocuments({ status: "pending", isDeleted: false }),
       Listing.countDocuments({ status: "sold" }),
       Payment.aggregate([

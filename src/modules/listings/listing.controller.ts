@@ -11,6 +11,7 @@ import {
   rejectListing,
   featureListing,
   listPendingListings,
+  listAllAdminListings,
 } from "./listing.service";
 import {
   ListingCreateBody,
@@ -18,6 +19,7 @@ import {
   ListingUpdateBody,
   MyListingsQuery,
   AdminListingQuery,
+  AdminAllListingsQuery,
 } from "./listing.validator";
 
 const actorFrom = (req: Request) => ({
@@ -94,4 +96,11 @@ export const feature = async (req: Request, res: Response) => {
 export const listPending = async (req: Request, res: Response) => {
   const result = await listPendingListings(req.query as unknown as AdminListingQuery);
   return sendSuccess(res, result, "Pending listings retrieved");
+};
+
+export const adminAll = async (req: Request, res: Response) => {
+  const result = await listAllAdminListings(
+    req.query as unknown as AdminAllListingsQuery
+  );
+  return sendSuccess(res, result, "Listings retrieved");
 };

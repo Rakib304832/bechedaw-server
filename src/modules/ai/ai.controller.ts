@@ -31,7 +31,7 @@ export const askAssistant = async (req: Request, res: Response) => {
   // Lightweight marketplace context (no secrets, no private user data).
   const [categories, listings] = await Promise.all([
     Category.find({ isActive: true }).select("name").limit(30).lean(),
-    Listing.find({ status: { $in: ["approved", "active"] } })
+    Listing.find({ status: "approved", isDeleted: { $ne: true } })
       .select("title price condition location categoryId")
       .populate("categoryId", "name")
       .sort({ createdAt: -1 })

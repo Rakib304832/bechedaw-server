@@ -17,6 +17,7 @@ import {
   reject,
   feature,
   listPending,
+  adminAll,
 } from "./listing.controller";
 import {
   listingCreateSchema,
@@ -25,6 +26,7 @@ import {
   listingUpdateSchema,
   myListingsQuerySchema,
   adminListingQuerySchema,
+  adminAllListingsQuerySchema,
   adminModerateSchema,
 } from "./listing.validator";
 
@@ -37,6 +39,14 @@ router.get(
   requireApprovedSeller,
   validateRequest({ query: myListingsQuerySchema }),
   getMine
+);
+// Declared before /:id so "admin/all" is not parsed as a listing id.
+router.get(
+  "/admin/all",
+  requireAuth,
+  requireRole("admin"),
+  validateRequest({ query: adminAllListingsQuerySchema }),
+  adminAll
 );
 // Optional auth lets the owner, admin or an order buyer see non-approved listings.
 router.get(
