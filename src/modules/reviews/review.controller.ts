@@ -7,12 +7,14 @@ import {
   listAllReviews,
   listListingReviews,
   listMyReviews,
+  listRecentReviews,
   listSellerReviews,
 } from "./review.service";
 import {
   ReviewAdminQuery,
   ReviewCreateBody,
   ReviewListQuery,
+  ReviewRecentQuery,
 } from "./review.validator";
 
 export const create = async (req: Request, res: Response) => {
@@ -57,6 +59,13 @@ export const adminReviews = async (req: Request, res: Response) => {
 export const adminDeleteReview = async (req: Request, res: Response) => {
   const review = await deleteReview(req.params.id as string);
   return sendSuccess(res, review, "Review removed");
+};
+
+export const recentReviews = async (req: Request, res: Response) => {
+  const result = await listRecentReviews(
+  req.query as unknown as ReviewRecentQuery
+  );
+  return sendSuccess(res, result, "Recent reviews retrieved");
 };
 
 export const getById = async (req: Request, res: Response) => {

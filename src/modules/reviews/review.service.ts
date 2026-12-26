@@ -12,6 +12,7 @@ import {
   ReviewAdminQuery,
   ReviewCreateBody,
   ReviewListQuery,
+  ReviewRecentQuery,
 } from "./review.validator";
 
 export const createReview = async (reviewerId: string, body: ReviewCreateBody) => {
@@ -20,8 +21,8 @@ export const createReview = async (reviewerId: string, body: ReviewCreateBody) =
   if (order.buyerId.toString() !== reviewerId) {
     throw new AppError("You can only review your own order", 403);
   }
-  if (order.status !== "delivered") {
-    throw new AppError("You can only review a delivered order", 400);
+  if (order.status !== "delivered" || order.paymentStatus !== "paid") {
+    throw new AppError("You can only review a paid, delivered order", 400);
   }
 
   const existing = await Review.findOne({ orderId: order._id }).lean();
@@ -132,6 +133,25 @@ export const deleteReview = async (id: string) => {
   const review = await Review.findByIdAndDelete(id).lean();
   if (!review) throw new AppError("Review not found", 404);
   return review;
+};
+
+export const listRecentReviews = async (query: ReviewRecentQuery) => {
+  const pg = parsePagination(1, query.limit);
+  const [items, total] = await Promise.all([
+  Review.find()
+  .sort({ createdAt: -1 })
+  .skip(pg.skip)
+  .limit(pg.limit)
+  .populate("reviewerId", "name")
+  .populate("listingId", "title")
+  .lean(),
+  Review.countDocuments(),
+  ]);
+
+  return {
+  items,
+  pagination: buildPaginationMeta(total, pg),
+  };
 };
 
 export const getReviewById = async (id: string) => {
