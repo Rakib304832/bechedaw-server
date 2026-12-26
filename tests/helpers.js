@@ -29,6 +29,7 @@ const { Payment } = require("../dist/modules/payments/payment.model");
 const { Review } = require("../dist/modules/reviews/review.model");
 const { Notification } = require("../dist/modules/notifications/notification.model");
 const { SellerApplication } = require("../dist/modules/sellerApplications/sellerApp.model");
+const { hashPassword } = require("better-auth/crypto");
 
 // Atlas DB users may have readWrite but not dropDatabase; clearing known
 // collections gives every test a clean slate without elevated privileges.
@@ -89,6 +90,25 @@ const makeListing = async (sellerId, categoryId, overrides = {}) =>
     ...overrides,
   });
 
+// Creates a real BetterAuth credential account so /auth/login issues a JWT.
+const loginAs = async (base, user, password = "Pass123") => {
+  await mongoose.connection.db.collection("accounts").insertOne({
+    userId: user._id,
+    providerId: "credential",
+    accountId: user._id.toString(),
+    password: await hashPassword(password),
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  });
+  const res = await fetch(base + "/api/v1/auth/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: user.email, password }),
+  });
+  if (!res.ok) throw new Error(`login failed: ${res.status} ${await res.text()}`);
+  return (await res.json()).data.token;
+};
+
 const shippingAddress = {
   fullName: "Test Buyer",
   phone: "01711111111",
@@ -102,6 +122,7 @@ module.exports = {
   makeUser,
   makeCategory,
   makeListing,
+  loginAs,
   shippingAddress,
   models: { User, Category, Listing, Order, Payment, Review, Notification, SellerApplication },
   mongoose,

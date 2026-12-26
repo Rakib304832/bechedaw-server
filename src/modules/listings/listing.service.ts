@@ -7,6 +7,7 @@ import {
 } from "../../utils/pagination";
 import { Category } from "../categories/category.model";
 import { sendNotification } from "../notifications/notification.service";
+import { expireUnpaidOrders } from "../orders/order.service";
 import { Listing } from "./listing.model";
 import {
   ListingCreateBody,
@@ -33,6 +34,8 @@ const SORT_FIELD_MAP: Record<ListingQuery["sort"], string> = {
 };
 
 export const browseListings = async (query: ListingQuery) => {
+  // Return listings from expired unpaid orders before showing public results.
+  await expireUnpaidOrders();
   const filter: Record<string, unknown> = {
     status: { $in: ["approved", "active"] },
     isDeleted: { $ne: true },
@@ -78,6 +81,7 @@ export const getListingById = async (
   id: string,
   viewer?: { id: string; role: string }
 ) => {
+  await expireUnpaidOrders();
   const listing = await Listing.findById(id)
     .populate("categoryId", "name")
     .populate("sellerId", "name businessName")

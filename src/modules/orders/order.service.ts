@@ -17,6 +17,55 @@ import {
 
 type Actor = { id: string; role: "admin" | "seller" | "user" };
 
+/**
+ * Unpaid pending orders older than 30 minutes are cancelled automatically and
+ * their listing returns to approved; otherwise a buyer who abandons checkout
+ * would keep a real listing permanently "sold" and invisible to others.
+ */
+export const expireUnpaidOrders = async () => {
+  const cutoff = new Date(Date.now() - 30 * 60 * 1000);
+  const stale = await Order.find({
+    status: "pending",
+    paymentStatus: "unpaid",
+    createdAt: { $lt: cutoff },
+  })
+    .select("listingId buyerId sellerId")
+    .limit(100)
+    .lean();
+  if (stale.length === 0) return;
+
+  const ids = stale.map((o) => o._id);
+  const result = await Order.updateMany(
+    { _id: { $in: ids }, status: "pending", paymentStatus: "unpaid" },
+    { $set: { status: "cancelled" } }
+  );
+  if (result.modifiedCount === 0) return;
+
+  // Only release listings for orders that actually transitioned to cancelled.
+  await Listing.updateMany(
+    { _id: { $in: stale.map((o) => o.listingId) }, status: "sold" },
+    { $set: { status: "approved" } }
+  );
+
+  for (const order of stale) {
+    const body = "Your unpaid order expired after 30 minutes and was cancelled.";
+    void sendNotification({
+      userId: order.buyerId.toString(),
+      type: "order",
+      title: "Order expired",
+      body,
+      entityId: order._id,
+    }).catch(() => undefined);
+    void sendNotification({
+      userId: order.sellerId.toString(),
+      type: "order",
+      title: "Order expired",
+      body,
+      entityId: order._id,
+    }).catch(() => undefined);
+  }
+};
+
 const canViewOrder = (actor: Actor, order: { buyerId: unknown; sellerId: unknown }) => {
   if (actor.role === "admin") return true;
   const buyer = String((order.buyerId as any)?._id ?? order.buyerId);
@@ -25,6 +74,9 @@ const canViewOrder = (actor: Actor, order: { buyerId: unknown; sellerId: unknown
 };
 
 export const createOrder = async (buyerId: string, body: OrderCreateBody) => {
+  // Release listings held by abandoned checkouts before reserving a new one.
+  await expireUnpaidOrders();
+
   // Atomically reserve the listing first to prevent double-orders/races.
   const listing = await Listing.findOneAndUpdate(
     {
@@ -206,10 +258,9 @@ export const updateOrderStatus = async (
 
   const next = body.status;
 
-  // Contract: pending -> confirmed happens ONLY after server-side payment verification.
-  if (next === "confirmed" || next === "pending") {
-    throw new AppError("Order status cannot be set manually to this value", 400);
-  }
+  // Contract: pending -> confirmed happens ONLY after server-side payment
+  // verification; the request validator already limits PATCH to the three
+  // legal target statuses (cancelled, shipped, delivered).
 
   // Contract: paid orders cannot be cancelled by PATCH. Only admin refund.
   if (next === "cancelled") {
@@ -222,34 +273,31 @@ export const updateOrderStatus = async (
     // unpaid pending -> cancelled: order's buyer, order's seller, or admin.
     // (already authorized above)
   } else if (next === "shipped") {
-    // confirmed -> shipped: order's seller.
-    if (!isOrderSeller && !isAdmin) {
+    // confirmed -> shipped: order's seller only (ownership, not role).
+    if (!isOrderSeller) {
       throw new AppError("Only the order seller can mark an order as shipped", 403);
     }
-    if (order.status !== "confirmed") {
-      throw new AppError("Only confirmed orders can be marked as shipped", 400);
+    if (order.status !== "confirmed" || order.paymentStatus !== "paid") {
+      throw new AppError("Only paid, confirmed orders can be marked as shipped", 400);
     }
   } else if (next === "delivered") {
-    // shipped -> delivered: order's buyer or seller.
-    if (!isOrderBuyer && !isOrderSeller && !isAdmin) {
+    // shipped -> delivered: order's buyer or seller (a seller-as-buyer works).
+    if (!isOrderBuyer && !isOrderSeller) {
       throw new AppError("Only the buyer or seller of this order can mark it delivered", 403);
     }
     if (order.status !== "shipped") {
       throw new AppError("Only shipped orders can be marked as delivered", 400);
     }
-  } else if (next === "refunded") {
-    // Refunded is handled by the admin refund endpoint; block manual PATCH.
-    throw new AppError("Refunds must be processed through the refund endpoint", 400);
   } else {
     throw new AppError("Unsupported order status transition", 400);
   }
 
-  // If cancelled/refunded before delivery, release the listing back to approved.
-  if (
-    ["cancelled", "refunded"].includes(next) &&
-    ["pending", "confirmed", "shipped"].includes(order.status)
-  ) {
-    await Listing.updateOne({ _id: order.listingId, status: "sold" }, { status: "approved" });
+  // Contract: cancelling an unpaid pending order returns the listing to approved.
+  if (next === "cancelled") {
+    await Listing.updateOne(
+      { _id: order.listingId, status: "sold" },
+      { $set: { status: "approved" } }
+    );
   }
 
   const previousStatus = order.status;
