@@ -309,6 +309,8 @@ const markPaid = async (transactionId: string, gatewayResponse: unknown) => {
   const payment = await Payment.findOne({ transactionId });
   if (!payment) return null;
   if (payment.status === "paid") return payment;
+  // A superseded ("failed") attempt can still be the one the buyer actually
+  // paid for; accept it as long as the order itself is still unpaid and pending.
 
   const existingOrder = await Order.findById(payment.orderId).select("status paymentStatus buyerId").lean();
   if (!existingOrder) return null;
