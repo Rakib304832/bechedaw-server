@@ -1,4 +1,4 @@
-﻿# Bechedaw Server
+# Bechedaw Server
 
 Bechedaw.com backend API (marketplace platform) built with **Node.js, Express.js, TypeScript, MongoDB/Mongoose**.
 
@@ -90,8 +90,8 @@ Copy `.env.example` to `.env` and fill in real values (never commit `.env`). All
 | `CLIENT_URL` | No | `http://localhost:3000` (CORS + BetterAuth trusted origin) |
 | `BETTER_AUTH_URL` | No | Defaults to `http://localhost:PORT` |
 | `DATABASE_URL` | **Yes** | MongoDB connection string |
-| `BETTER_AUTH_SECRET` | Production only | Dev-only fallback with warning; ≥16 chars |
-| `JWT_SECRET` | Production only | Dev-only fallback with warning; ≥16 chars |
+| `BETTER_AUTH_SECRET` | Production only | Dev-only fallback with warning; =16 chars |
+| `JWT_SECRET` | Production only | Dev-only fallback with warning; =16 chars |
 | `DEMO_ADMIN_EMAIL` | No | `admin@bechedaw.demo` |
 | `DEMO_ADMIN_PASSWORD` | No | `Demo123` |
 | `STRIPE_SECRET_KEY` | No | Enables Stripe PaymentIntent initiation |
@@ -99,7 +99,9 @@ Copy `.env.example` to `.env` and fill in real values (never commit `.env`). All
 | `SSLCOMMERZ_MODE` | No | `sandbox` or `live`; defaults to `live` when `NODE_ENV=production`, otherwise `sandbox`. Controls the gateway host independently of `NODE_ENV` |
 | `SSLCOMMERZ_STORE_ID` | No | Required with `SSLCOMMERZ_STORE_PASS` for SSLCommerz |
 | `SSLCOMMERZ_STORE_PASS` | No | Required with `SSLCOMMERZ_STORE_ID` for SSLCommerz |
-| `GEMINI_API_KEY` | No | Enables `POST /api/v1/ai/ask` |
+| GEMINI_API_KEY | No | Enables `POST /api/v1/ai/ask` |
+| GOOGLE_CLIENT_ID | No | Google OAuth client ID (enables Google sign-in when paired with secret) |
+| GOOGLE_CLIENT_SECRET | No | Google OAuth client secret |
 
 Payment and AI endpoints return `503` when their keys are not configured.
 

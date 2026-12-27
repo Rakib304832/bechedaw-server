@@ -39,6 +39,10 @@ const envSchema = z.object({
   SSLCOMMERZ_STORE_PASS: z.preprocess((v) => (v === "" ? undefined : clean(v)), z.string().optional()),
 
   GEMINI_API_KEY: z.preprocess((v) => (v === "" ? undefined : clean(v)), z.string().optional()),
+
+  // Google OAuth (BetterAuth social provider). Both must be set to enable.
+  GOOGLE_CLIENT_ID: z.preprocess((v) => (v === "" ? undefined : clean(v)), z.string().optional()),
+  GOOGLE_CLIENT_SECRET: z.preprocess((v) => (v === "" ? undefined : clean(v)), z.string().optional()),
 });
 
 const parsed = envSchema.safeParse(process.env);

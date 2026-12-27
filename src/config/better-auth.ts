@@ -22,9 +22,14 @@ export const getAuth = (): AuthInstance => {
   // Mongoose bundles its own mongodb types; cast to avoid duplicate-type mismatch.
   const client = mongoose.connection.getClient() as unknown;
 
+  const baseURL = env.BETTER_AUTH_URL || `http://localhost:${env.PORT}`;
+  const trustedOrigins = Array.from(
+    new Set([env.CLIENT_URL, baseURL, "http://localhost:3000", "http://127.0.0.1:3000"].filter(Boolean))
+  );
+
   authInstance = betterAuth({
     appName: "Bechedaw",
-    baseURL: env.BETTER_AUTH_URL || `http://localhost:${env.PORT}`,
+    baseURL,
     basePath: "/api/v1/auth",
     secret: env.BETTER_AUTH_SECRET,
     database: mongodbAdapter(db as any, {
@@ -35,6 +40,34 @@ export const getAuth = (): AuthInstance => {
     emailAndPassword: {
       enabled: true,
       minPasswordLength: 6,
+    },
+    // Google social login. New users get the default non-admin role (user/none);
+    // existing users keep their current role because role is only set on create.
+    socialProviders:
+      env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
+        ? {
+            google: {
+              clientId: env.GOOGLE_CLIENT_ID,
+              clientSecret: env.GOOGLE_CLIENT_SECRET,
+            },
+          }
+        : undefined,
+    // Allow linking a Google account to an existing user with the same verified email.
+    account: {
+      accountLinking: {
+        enabled: true,
+        trustedProviders: ["google"],
+      },
+    },
+    trustedOrigins,
+    // Cookie settings for cross-origin client (credentials included via CORS).
+    advanced: {
+      useSecureCookies: env.NODE_ENV === "production",
+      defaultCookieAttributes: {
+        sameSite: env.NODE_ENV === "production" ? "none" : "lax",
+        secure: env.NODE_ENV === "production",
+        httpOnly: true,
+      },
     },
     user: {
       additionalFields: {
@@ -146,7 +179,6 @@ export const getAuth = (): AuthInstance => {
         },
       }),
     ],
-    trustedOrigins: [env.CLIENT_URL],
   }) as unknown as AuthInstance;
 
   return authInstance;
