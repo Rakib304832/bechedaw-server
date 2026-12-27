@@ -22,6 +22,11 @@ export const reviewAdminQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(50).default(20),
 });
 
+// Public recent reviews query.
+export const reviewRecentQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(6).default(6),
+});
+
 export const reviewIdParamSchema = z.object({ id: objectId });
 export const sellerIdParamSchema = z.object({ sellerId: objectId });
 export const listingIdParamSchema = z.object({ listingId: objectId });
@@ -29,3 +34,4 @@ export const listingIdParamSchema = z.object({ listingId: objectId });
 export type ReviewCreateBody = z.infer<typeof reviewCreateSchema>;
 export type ReviewListQuery = z.infer<typeof reviewListQuerySchema>;
 export type ReviewAdminQuery = z.infer<typeof reviewAdminQuerySchema>;
+export type ReviewRecentQuery = z.infer<typeof reviewRecentQuerySchema>;

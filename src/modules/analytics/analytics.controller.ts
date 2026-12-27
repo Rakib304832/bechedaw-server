@@ -159,7 +159,7 @@ export const sellerOverview = async (req: Request, res: Response) => {
     monthlyRevenue,
   ] = await Promise.all([
     Listing.aggregate([
-      { $match: { sellerId } },
+      { $match: { sellerId, isDeleted: { $ne: true } } },
       { $group: { _id: "$status", count: { $sum: 1 } } },
     ]),
     Order.aggregate([

@@ -4,6 +4,8 @@ import { getAuth } from "./config/better-auth";
 import { connectDB, disconnectDB } from "./config/db";
 import { env } from "./config/env";
 import { seedDemoAdmin } from "./config/seed";
+import { backfillPendingSellerApplications } from "./modules/sellerApplications/sellerApp.service";
+import { migrateLegacyActiveListings } from "./modules/listings/listing.service";
 
 const startServer = async () => {
   try {
@@ -18,6 +20,8 @@ const startServer = async () => {
 
     // Idempotent demo admin: admin@bechedaw.demo / demo123
     await seedDemoAdmin();
+    await migrateLegacyActiveListings();
+    await backfillPendingSellerApplications();
 
     const app = createApp();
 

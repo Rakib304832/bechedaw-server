@@ -8,6 +8,7 @@ import {
   getById,
   listingReviews,
   myReviews,
+  recentReviews,
   sellerReviews,
 } from "./review.controller";
 import {
@@ -16,6 +17,7 @@ import {
   reviewCreateSchema,
   reviewIdParamSchema,
   reviewListQuerySchema,
+  reviewRecentQuerySchema,
   sellerIdParamSchema,
 } from "./review.validator";
 
@@ -33,6 +35,13 @@ router.get(
   validateRequest({ params: listingIdParamSchema, query: reviewListQuerySchema }),
   listingReviews
 );
+// Public recent reviews (declared before /:id to avoid route conflict).
+router.get(
+  "/recent",
+  validateRequest({ query: reviewRecentQuerySchema }),
+  recentReviews
+);
+
 // Admin review moderation
 router.get(
   "/admin/all",

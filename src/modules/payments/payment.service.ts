@@ -309,6 +309,8 @@ const markPaid = async (transactionId: string, gatewayResponse: unknown) => {
   const payment = await Payment.findOne({ transactionId });
   if (!payment) return null;
   if (payment.status === "paid") return payment;
+  // A superseded ("failed") attempt can still be the one the buyer actually
+  // paid for; accept it as long as the order itself is still unpaid and pending.
 
   const existingOrder = await Order.findById(payment.orderId).select("status paymentStatus buyerId").lean();
   if (!existingOrder) return null;
@@ -481,6 +483,8 @@ const isValidSslcommerzStatus = (status: string) =>
   ["VALID", "VALIDATED"].includes(status.toUpperCase());
 
 const verifySslcommerzPayload = async (payload: Record<string, unknown>) => {
+  // Gateway callbacks are public and attacker-controllable: only the tran_id
+  // is used to look up our own Payment record, never the posted amount/status.
   const tranId = String(payload.tran_id ?? "");
   const status = String(payload.status ?? "").toUpperCase();
   if (!tranId) throw new AppError("Missing tran_id", 400);
@@ -546,6 +550,8 @@ export const handleSslcommerzIpn = async (payload: Record<string, unknown>) => {
 };
 
 export const handleSslcommerzSuccess = async (payload: Record<string, unknown>) => {
+  // Gateway posts form data to a browser; always redirect (303) to the client
+  // even when validation fails, so users never see a raw JSON error page.
   const tranId = String(payload.tran_id ?? "");
   try {
     const result = await verifySslcommerzPayload(payload);

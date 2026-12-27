@@ -34,8 +34,10 @@ export const orderListQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(50).default(12),
 });
 
+// Contract PATCH body accepts only these transitions; confirmed is set by
+// server-side payment verification and refunded only by the admin refund route.
 export const orderStatusUpdateSchema = z.object({
-  status: z.enum(["pending", "confirmed", "shipped", "delivered", "cancelled", "refunded"]),
+  status: z.enum(["cancelled", "shipped", "delivered"]),
 });
 
 export type OrderCreateBody = z.infer<typeof orderCreateSchema>;
