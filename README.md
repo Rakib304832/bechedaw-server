@@ -1,256 +1,575 @@
-# Bechedaw Server
+<div align="center">
 
-Bechedaw.com backend API (marketplace platform) built with **Node.js, Express.js, TypeScript, MongoDB/Mongoose**.
+# 🛍️ Bechedaw Server
 
-## Current Status
+### Community Buy & Sell Marketplace API
 
-- [x] **Part 1** - Project initialization and base setup
-- [x] **Part 2** - Environment config, DB connection, app bootstrap
-- [x] **Part 3** - Error handling, API response helpers, validation middleware
-- [x] **Part 4** - Mongoose models and collection indexes (8 collections)
-- [x] **Part 5** - BetterAuth (MongoDB adapter + JWT), register/login/me, RBAC, demo admin seed
-- [x] **Part 6** - Categories + listings CRUD with server-side search/filter/sort/pagination
-- [x] **Part 7** - Seller applications + admin moderation (seller approval, listing moderation queue)
-- [x] **Part 8** - Orders lifecycle (create, buyer/seller/admin views, status transitions, shipping address)
-- [x] **Part 9** - Payments (Stripe PaymentIntent + webhook, SSLCommerz initiation + IPN verification flow)
-- [x] **Part 10** - Reviews (delivered-order one-review rule, seller/listing ratings summary)
-- [x] **Part 11** - Analytics (MongoDB aggregation) + Gemini AI marketplace assistant
-- [x] **Part 12** - User profile + wishlist + admin user management (ban/unban)
-- [x] **Part 13** - Final hardening (rate limiting, DB-aware health, graceful shutdown, docs)
-- [x] **Part 14** - Buyer-seller messaging (conversations/messages/read receipts) + notifications
-- [x] **Part 15** - OpenAPI 3.0 docs, demo data seeder, automated smoke tests & GitHub Actions CI
+*A secure, role-based backend for buying and selling pre-owned goods — built for real-world production use.*
 
-## Stack
+<p>
+  <img src="https://img.shields.io/badge/Node.js-20%2B-339933?logo=node.js&logoColor=white" alt="Node.js" />
+  <img src="https://img.shields.io/badge/TypeScript-5.x-3178C6?logo=typescript&logoColor=white" alt="TypeScript" />
+  <img src="https://img.shields.io/badge/Express-5.x-000000?logo=express&logoColor=white" alt="Express" />
+  <img src="https://img.shields.io/badge/MongoDB-Mongoose-47A248?logo=mongodb&logoColor=white" alt="MongoDB" />
+  <img src="https://img.shields.io/badge/Auth-BetterAuth-6C47FF" alt="BetterAuth" />
+  <img src="https://img.shields.io/badge/Payments-Stripe%20%7C%20SSLCommerz-635BFF?logo=stripe&logoColor=white" alt="Payments" />
+  <img src="https://img.shields.io/badge/Tests-26%20passing-2ea44f" alt="Tests" />
+</p>
 
-- Node.js + Express.js (TypeScript, modular structure)
-- MongoDB + Mongoose
-- BetterAuth (MongoDB adapter) + JWT bearer verification (`jose`)
-- Zod request validation
-- Stripe SDK (payments)
-- Google Gemini (`@google/generative-ai`)
+<p>
+  <a href="#-quick-start">Quick Start</a> •
+  <a href="#-api-reference">API Reference</a> •
+  <a href="#-environment-variables">Environment</a> •
+  <a href="#-google-sign-in-oauth">Google OAuth</a> •
+  <a href="#-deployment">Deployment</a>
+</p>
 
-## Project Structure
+</div>
+
+---
+
+## 📚 Table of Contents
+
+- [✨ Highlights](#-highlights)
+- [🧭 How It Works](#-how-it-works)
+- [🧰 Tech Stack](#-tech-stack)
+- [📁 Project Structure](#-project-structure)
+- [🚀 Quick Start](#-quick-start)
+- [⚙️ Environment Variables](#️-environment-variables)
+- [🔐 Demo Accounts](#-demo-accounts)
+- [📜 Scripts](#-scripts)
+- [🔌 API Reference](#-api-reference)
+- [🔑 Google Sign-In (OAuth)](#-google-sign-in-oauth)
+- [🧪 Testing & CI](#-testing--ci)
+- [🚢 Deployment](#-deployment)
+- [🩺 Troubleshooting](#-troubleshooting)
+- [📌 Notes](#-notes)
+
+---
+
+## ✨ Highlights
+
+<table>
+  <tr>
+    <td>🔐 <b>Auth & RBAC</b><br/><sub>BetterAuth + JWT, admin/user/seller roles, banned-user guard</sub></td>
+    <td>🛒 <b>Marketplace Flow</b><br/><sub>Listings, moderation, orders, reviews, wishlist</sub></td>
+    <td>💳 <b>Payments</b><br/><sub>SSLCommerz verification flow + Stripe support</sub></td>
+  </tr>
+  <tr>
+    <td>📊 <b>Analytics</b><br/><sub>MongoDB aggregation dashboards for admin/seller/user</sub></td>
+    <td>🤖 <b>AI Assistant</b><br/><sub>Gemini-powered marketplace Q&A with real listing context</sub></td>
+    <td>🧾 <b>Docs & Safety</b><br/><sub>OpenAPI spec, rate limits, validation, consistent API envelope</sub></td>
+  </tr>
+</table>
+
+### What's included
+
+- ✅ Seller registration + admin approval workflow
+- ✅ Listing moderation (`pending → approved/rejected`) and admin featuring
+- ✅ Secure payment verification (server-side gateway validation)
+- ✅ Buyer/seller/admin order lifecycle with ownership rules
+- ✅ Reviews only for delivered & paid orders
+- ✅ Buyer-seller messaging + notifications
+- ✅ Google social login (OAuth) via BetterAuth
+- ✅ 26 automated smoke tests + CI workflow
+
+---
+
+## 🧭 How It Works
+
+```mermaid
+flowchart LR
+    A[Visitor] -->|Register / Login / Google| B[Auth]
+    B --> C{Role}
+    C -->|User| D[Browse & Buy]
+    C -->|Seller Approved| E[Create Listings]
+    C -->|Admin| F[Moderate Platform]
+
+    E --> G[Listing Pending]
+    G -->|Admin Approves| H[Public Marketplace]
+    D --> H
+    H --> I[Place Order]
+    I --> J[SSLCommerz / Stripe Payment]
+    J -->|Server Verifies| K[Order Paid & Confirmed]
+    K --> L[Ship / Deliver]
+    L --> M[Review Seller]
+```
+
+<details>
+<summary><b>Role capabilities (click to expand)</b></summary>
+
+| Role | Capabilities |
+|---|---|
+| **User (Buyer)** | Browse listings, wishlist, place orders, pay, message seller, review completed orders |
+| **Seller** | All buyer capabilities + create/manage listings (after admin approval), manage received orders |
+| **Admin** | Approve/reject sellers & listings, manage users/categories, view analytics, refunds/moderation |
+
+</details>
+
+---
+
+## 🧰 Tech Stack
+
+| Layer | Tools |
+|---|---|
+| Runtime | Node.js, Express 5, TypeScript |
+| Database | MongoDB, Mongoose |
+| Auth | BetterAuth (MongoDB adapter), JWT (`jose`) |
+| Validation | Zod |
+| Payments | SSLCommerz, Stripe |
+| AI | Google Gemini (`@google/generative-ai`) |
+| Security | Helmet, CORS, rate limiting, webhook signature verification |
+| Testing/CI | Node test runner, GitHub Actions |
+
+---
+
+## 📁 Project Structure
 
 ```text
 src/
-  app.ts
-  server.ts
-  config/
-  middlewares/
+  app.ts                    # Express app wiring
+  server.ts                 # Bootstrap, DB connect, seed, graceful shutdown
+  config/                   # env, db, better-auth, seed
+  middlewares/              # auth, validation, errors, rate limit, timeout
   modules/
-    ai/
-    analytics/
-    auth/
-    categories/
-    docs/
-    health/
-    listings/
-    messaging/
-    notifications/
-    orders/
-    payments/
-    reviews/
-    sellerApplications/
-    users/
+    ai/                     # Gemini marketplace assistant
+    analytics/              # admin/seller/user dashboards
+    auth/                   # register/login/me
+    categories/             # category CRUD
+    docs/                   # OpenAPI + docs UI
+    health/                 # health checks
+    listings/               # marketplace listings
+    messaging/              # buyer-seller conversations
+    notifications/          # in-app notifications
+    orders/                 # order lifecycle
+    payments/               # Stripe + SSLCommerz
+    reviews/                # ratings & reviews
+    sellerApplications/     # seller approval workflow
+    users/                  # profile, wishlist, admin user management
   types/
   utils/
 docs/
   openapi.json
 tests/
-  smoke.test.js
-.github/workflows/ci.yml
+  *.test.js
 ```
 
-## Setup
+---
+
+## 🚀 Quick Start
+
+### Prerequisites
+
+- **Node.js** 20+ (recommended)
+- **MongoDB** connection string (Atlas or local)
+- **npm**
+
+### 1) Install
 
 ```bash
 npm install
-cp .env.example .env   # fill real values locally (never commit .env)
+```
+
+### 2) Configure environment
+
+```bash
+cp .env.example .env
+```
+
+Open `.env` and set at least:
+
+```env
+DATABASE_URL=your_mongodb_connection_string
+```
+
+> 💡 For production, also set strong `BETTER_AUTH_SECRET` and `JWT_SECRET` (16+ chars).
+
+### 3) Run the server
+
+```bash
 npm run dev
 ```
 
-## Scripts
+Server starts on `http://localhost:5000` by default.
 
-- `npm run dev` - Start dev server (tsx watch)
-- `npm run typecheck` - TypeScript type check
-- `npm run build` - Compile to `dist/`
-- `npm start` - Run compiled server
-- `npm run seed:demo` - Idempotently seed demo admin, buyer, seller, 6 categories and 4 approved listings (requires `DATABASE_URL`)
-- `npm test` - Build and run Node.js smoke tests (`tests/smoke.test.js`)
-- CI: `.github/workflows/ci.yml` runs typecheck, build and tests on Node 20/22 for pushes and PRs to `main`
+### 4) Verify it's running
 
-## Environment
+- Health: [`GET /health`](http://localhost:5000/health)
+- API docs: [`GET /api/v1/docs`](http://localhost:5000/api/v1/docs)
+- OpenAPI JSON: [`GET /api/v1/openapi.json`](http://localhost:5000/api/v1/openapi.json)
 
-Copy `.env.example` to `.env` and fill in real values (never commit `.env`). All supported variables:
+<details>
+<summary><b>Optional: seed demo data</b></summary>
+
+```bash
+npm run seed:demo
+```
+
+Seeds demo admin/buyer/seller, categories, and sample approved listings (idempotent).
+
+</details>
+
+---
+
+## ⚙️ Environment Variables
+
+Copy `.env.example` to `.env` and fill in real values (**never commit `.env`**).
+
+<details open>
+<summary><b>Core variables</b></summary>
 
 | Variable | Required | Default / Notes |
-| --- | --- | --- |
+|---|:---:|---|
 | `PORT` | No | `5000` |
 | `NODE_ENV` | No | `development` (`development` \| `test` \| `production`) |
-| `CLIENT_URL` | No | `http://localhost:3000` (CORS + BetterAuth trusted origin) |
-| `BETTER_AUTH_URL` | No | Defaults to `http://localhost:PORT` |
+| `CLIENT_URL` | No | `http://localhost:3000` (CORS + trusted origin) |
+| `BETTER_AUTH_URL` | No | Defaults to `http://localhost:PORT` (public server URL for callbacks) |
 | `DATABASE_URL` | **Yes** | MongoDB connection string |
-| `BETTER_AUTH_SECRET` | Production only | Dev-only fallback with warning; =16 chars |
-| `JWT_SECRET` | Production only | Dev-only fallback with warning; =16 chars |
+| `BETTER_AUTH_SECRET` | Prod | Required in production; dev fallback with warning (>= 16 chars) |
+| `JWT_SECRET` | Prod | Required in production; dev fallback with warning (>= 16 chars) |
+
+</details>
+
+<details>
+<summary><b>Demo / Seed</b></summary>
+
+| Variable | Required | Default / Notes |
+|---|:---:|---|
 | `DEMO_ADMIN_EMAIL` | No | `admin@bechedaw.demo` |
 | `DEMO_ADMIN_PASSWORD` | No | `Demo123` |
+
+</details>
+
+<details>
+<summary><b>Payments</b></summary>
+
+| Variable | Required | Default / Notes |
+|---|:---:|---|
 | `STRIPE_SECRET_KEY` | No | Enables Stripe PaymentIntent initiation |
 | `STRIPE_WEBHOOK_SECRET` | No | Verifies Stripe webhook signatures |
-| `SSLCOMMERZ_MODE` | No | `sandbox` or `live`; defaults to `live` when `NODE_ENV=production`, otherwise `sandbox`. Controls the gateway host independently of `NODE_ENV` |
-| `SSLCOMMERZ_STORE_ID` | No | Required with `SSLCOMMERZ_STORE_PASS` for SSLCommerz |
-| `SSLCOMMERZ_STORE_PASS` | No | Required with `SSLCOMMERZ_STORE_ID` for SSLCommerz |
-| GEMINI_API_KEY | No | Enables `POST /api/v1/ai/ask` |
-| GOOGLE_CLIENT_ID | No | Google OAuth client ID (enables Google sign-in when paired with secret) |
-| GOOGLE_CLIENT_SECRET | No | Google OAuth client secret |
+| `SSLCOMMERZ_MODE` | No | `sandbox` or `live` (defaults by `NODE_ENV`) |
+| `SSLCOMMERZ_STORE_ID` | No | Required with store password for SSLCommerz |
+| `SSLCOMMERZ_STORE_PASS` | No | Required with store ID for SSLCommerz |
 
-Payment and AI endpoints return `503` when their keys are not configured.
+</details>
 
-### SSLCommerz credential troubleshooting
+<details>
+<summary><b>AI & Google OAuth</b></summary>
 
-"Store Password credential mismatch" or "Store Credential Error Or Store is De-active" means the Store ID / Store Password pair is not valid for the host selected by `SSLCOMMERZ_MODE`:
+| Variable | Required | Default / Notes |
+|---|:---:|---|
+| `GEMINI_API_KEY` | No | Enables `POST /api/v1/ai/ask` |
+| `GOOGLE_CLIENT_ID` | No | Enables Google sign-in when paired with secret |
+| `GOOGLE_CLIENT_SECRET` | No | Google OAuth client secret |
 
-1. Copy the exact Store ID and Store Password from the **same** SSLCommerz merchant panel (sandbox vs live) and set `SSLCOMMERZ_MODE` to match.
-2. Remove surrounding quotes/trailing spaces from `.env` values. The server trims values and strips accidental wrapping quotes automatically.
-3. Confirm the store is active and approved for card/net banking methods in the merchant panel.
-4. Restart the server after changing `.env`. The API returns a clear 503 with the active mode/host when credentials are mismatched.
-5. For deployed IPN callbacks, set `BETTER_AUTH_URL` to the public HTTPS origin of this API.
-6. Failed initiation attempts are recorded with `status: "failed"` and do not block the buyer from retrying.
+</details>
 
-## Demo Accounts
+> ℹ️ Payment and AI endpoints return `503` when their keys are not configured.
 
-- Admin (seeded on startup): `admin@bechedaw.demo` / `Demo123`
-- Demo buyer, approved seller, categories and listings: `npm run seed:demo`
-  - `buyer@bechedaw.demo` and `seller@bechedaw.demo` use `DEMO_ADMIN_PASSWORD`
-- Override credentials with `DEMO_ADMIN_EMAIL` / `DEMO_ADMIN_PASSWORD`
+---
 
-## API Documentation (Part 15)
+## 🔐 Demo Accounts
 
-- `GET /api/v1/docs` - Built-in HTML API explorer with search
-- `GET /api/v1/openapi.json` - OpenAPI 3.0.3 specification (`docs/openapi.json`)
+| Role | Email | Password |
+|---|---|---|
+| **Admin** | `admin@bechedaw.demo` | `Demo123` |
+| **Buyer** (after `seed:demo`) | `buyer@bechedaw.demo` | `Demo123` |
+| **Seller** (after `seed:demo`) | `seller@bechedaw.demo` | `Demo123` |
 
-Base: `/api/v1`
+> You can override demo credentials with `DEMO_ADMIN_EMAIL` / `DEMO_ADMIN_PASSWORD`.
 
-### Health (Part 13)
-- `GET /health` and `GET /api/v1/health` - API + MongoDB connection status
+---
 
-### Auth (Part 5/13)
-- `POST /auth/register` - `{ name, email, password, intent: "buy"|"sell", image?, businessName?, businessDescription? }`
-  - `buy` -> `role=user`, `sellerStatus=none`
-  - `sell` -> `role=seller`, `sellerStatus=pending`
-  - Password: minimum 6 characters with at least one uppercase and one lowercase letter
-- `POST /auth/login` - `{ email, password }` -> returns JWT + user
-- `GET /auth/me` - Bearer JWT required
-- Register/login are rate-limited (30 attempts / 15 min / IP).
+## 📜 Scripts
 
-### Users (Part 12)
-- `GET /users/me/profile` - auth profile
-- `PATCH /users/me/profile` - update name/phone/shippingAddress/avatar/business info
-- `GET /users/me/wishlist` - wishlist listings
-- `POST /users/me/wishlist` - `{ listingId }`
-- `DELETE /users/me/wishlist/:listingId`
-- `GET /users` - admin list/search/filter users
-- `GET /users/:id` - admin user detail (with listings/sales stats and recent orders)
-- `PATCH /users/:id/ban` - admin ban/unban (`{ isBanned: boolean }`, cannot ban admin/self)
-- `PATCH /users/:id/verify` - admin verify an account
-- `PATCH /users/:id/promote-seller` - admin promote a user to approved seller
+| Command | What it does |
+|---|---|
+| `npm run dev` | Start dev server (tsx watch) |
+| `npm run typecheck` | TypeScript type check |
+| `npm run build` | Compile to `dist/` |
+| `npm start` | Run compiled server |
+| `npm run seed:demo` | Seed demo users/categories/listings (idempotent) |
+| `npm test` | Build + run smoke tests (`tests/*.test.js`) |
 
-### Categories (Part 6)
-- `GET /categories` - public (supports `isActive` filter)
-- `POST /categories` - admin
-- `PATCH /categories/:id` - admin
-- `DELETE /categories/:id` - admin (returns `409` if listings are still attached)
+---
 
-### Listings (Part 6/7)
-- `GET /listings` - public browse with search/filter/sort/pagination
-  - query: `search, categoryId, sellerId, minPrice, maxPrice, condition, location, isFeatured, sort=newest|oldest|price_asc|price_desc|popular, page, limit`
-- `GET /listings/:id` - public (increments views for public listings)
-- `GET /listings/mine` - approved seller (own listings)
-- `POST /listings` - approved seller (creates pending listing)
-- `PATCH /listings/:id` - owner/admin (owner edits reset to pending)
-- `DELETE /listings/:id` - owner/admin (soft delete: historical orders/reviews keep the listing data)
-- `GET /listings/admin/pending` - admin moderation queue
-- `PATCH /listings/:id/approve` - admin
-- `PATCH /listings/:id/reject` - admin
-- `PATCH /listings/:id/feature` - admin `{ isFeatured: boolean }`
+## 🔌 API Reference
 
-### Seller Applications (Part 7)
-- `POST /seller-applications` - authenticated user applies/resubmits as seller
-- `GET /seller-applications/mine` - own latest application
-- `GET /seller-applications` - admin list (filter by status)
-- `PATCH /seller-applications/:id/approve` - admin (sets `role=seller`, `sellerStatus=approved`, records `reviewedBy`/`reviewedAt`)
-- `PATCH /seller-applications/:id/reject` - admin (sets `role=user`, `sellerStatus=rejected`)
+**Base URL:** `/api/v1`  
+**Auth header:** `Authorization: Bearer <JWT>`  
+**Response envelope:** `{ "success": boolean, "message": string, "data": ... }`
 
-### Orders (Part 8)
-- `POST /orders` - authenticated buyer creates order for an approved/active listing
-- `GET /orders/mine` - buyer's orders (filter/sort/pagination)
-- `GET /orders/seller` - approved seller's received orders
-- `GET /orders/admin/all` - admin all orders (filters: `search` by order id/buyer/seller, `status`, `paymentStatus`, `dateFrom`, `dateTo`)
-- `GET /orders/:id` - buyer/seller/admin (owner-guarded)
-- `PATCH /orders/:id/status` - seller/admin status transition
-  - seller allowed: `pending->confirmed|cancelled`, `confirmed->shipped|cancelled`, `shipped->delivered`
-  - admin can set any valid status; cancelled/refunded releases listing back to active
+> 📖 Full interactive docs: `GET /api/v1/docs` &nbsp;|&nbsp; OpenAPI spec: `GET /api/v1/openapi.json`
 
-### Payments (Part 9)
-- `POST /payments/stripe/initiate` - auth buyer, creates PaymentIntent + pending payment record
-- `POST /payments/stripe/webhook` - Stripe webhook (raw body, signature verified); marks payment/order paid/failed
-- `POST /payments/sslcommerz/initiate` - auth buyer, creates a real SSLCommerz session and returns `GatewayPageURL`
-- `POST /payments/sslcommerz/ipn` - SSLCommerz IPN callback; re-validates `val_id` with the gateway API, checks amount/currency/tran_id, then updates payment/order
-- `GET /payments/mine` - buyer payment history
-- `GET /payments/seller` - approved seller payment history for received orders
-- `GET /payments/admin/all` - admin payments (with buyer/seller info)
-- `GET /payments/:id` - buyer/seller/admin (owner-guarded)
-- `POST /payments/:id/refund` - admin refund (Stripe API refund, or manual record for SSLCommerz)
-- One successful payment per order is enforced in code and by a unique partial index; a second initiation while a payment is pending returns `409`.
+<details>
+<summary><b>Health</b></summary>
 
-### Reviews (Part 10)
-- `POST /reviews` - auth buyer; only for own **delivered** order; **one review per order** (enforced by service + unique index)
-- `GET /reviews/mine` - auth buyer review history
-- `GET /reviews/seller/:sellerId` - public seller reviews + rating summary
-- `GET /reviews/listing/:listingId` - public listing reviews + rating summary
-- `GET /reviews/admin/all` - admin all reviews (search/rating/seller/listing filters)
-- `DELETE /reviews/admin/:id` - admin remove an abusive or fraudulent review
-- `GET /reviews/:id` - public review detail
+- `GET /health` - API + DB status
+- `GET /api/v1/health` - API + DB status
 
-### AI Assistant (Part 11/13)
-- `POST /ai/ask` - `{ question }` returns Gemini-generated marketplace answer with lightweight catalog context (categories + recent public listings). Returns `503` when `GEMINI_API_KEY` is not configured; rate-limited (20/min/IP).
+</details>
 
-### Analytics (Part 11)
-- `GET /analytics/admin/overview` - admin dashboard metrics (MongoDB aggregation): users/sellers/listings/orders by status, revenue, top sellers, top categories, seller-application stats, monthly listing/order/application trends, recent orders
-- `GET /analytics/seller/overview` - approved seller metrics: own listings/orders/revenue/review rating summary and monthly revenue trend
-- `GET /analytics/user/overview` - buyer dashboard overview: total orders, total spent, wishlist count, recent orders and reviews
+<details>
+<summary><b>Auth</b></summary>
 
-### Messaging (Part 14)
-- `POST /conversations` - start or reuse a buyer-seller conversation for a listing (`{ listingId }`)
-- `GET /conversations` - own conversations sorted by last activity, with last message, other party and unread count
-- `GET /conversations/:id/messages` - paginated messages in a conversation (participants only, oldest first)
-- `POST /conversations/:id/messages` - send message (`{ body }`); notifies the recipient
-- `PATCH /conversations/:id/read` - mark received messages in a conversation as read
+- `POST /api/v1/auth/register` - Register (`intent: "buy" | "sell"`)
+- `POST /api/v1/auth/login` - Login (returns JWT + user)
+- `GET /api/v1/auth/me` - Current authenticated user (Bearer token)
+- `GET /api/v1/auth/sign-in/social?provider=google&callbackURL=...` - Start Google OAuth (BetterAuth)
 
-### Notifications (Part 14)
-- `GET /notifications` - own notifications with `unreadCount` (filter `isRead`, paginate)
-- `PATCH /notifications/read-all` - mark all own notifications as read
-- `PATCH /notifications/:id/read` - mark one notification as read
-- Notifications are generated for new messages, orders, order status changes, payment confirmations/failures, listing moderation decisions, seller application decisions and new reviews.
+</details>
 
-## Deployment
+<details>
+<summary><b>Users</b></summary>
 
-1. Provision MongoDB Atlas and set `DATABASE_URL`.
-2. Set `NODE_ENV=production`, strong `BETTER_AUTH_SECRET` / `JWT_SECRET`, `CLIENT_URL` (deployed frontend origin) and `BETTER_AUTH_URL` (public URL of this API, used for SSLCommerz IPN).
-3. Add `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, and SSLCommerz/Gemini credentials.
-4. Build and run: `npm ci && npm run build && npm start` (Render, Railway, Fly.io, VPS, etc.).
-5. Register the Stripe webhook at `<public-url>/api/v1/payments/stripe/webhook`.
-6. Health check: `<public-url>/health`.
+- `GET /api/v1/users/me/profile` - My profile
+- `PATCH /api/v1/users/me/profile` - Update profile
+- `GET /api/v1/users/me/wishlist` - My wishlist
+- `POST /api/v1/users/me/wishlist` - Add to wishlist
+- `DELETE /api/v1/users/me/wishlist/:listingId` - Remove from wishlist
+- `GET /api/v1/users` - Admin: list/search users
+- `GET /api/v1/users/:id` - Admin: user detail
+- `PATCH /api/v1/users/:id/ban` - Admin: ban/unban
+- `PATCH /api/v1/users/:id/promote-seller` - Admin: promote to approved seller
 
-> Live URL: add the deployed API URL here once deployed. CORS is restricted to `CLIENT_URL`, so set it to the deployed frontend origin (never `*`).
+</details>
 
-## Notes
+<details>
+<summary><b>Categories</b></summary>
 
-- API uses a consistent JSON envelope: `{ success, message, data }` (errors: `{ success: false, message, error? }`).
-- `GET /api/v1/auth/me`, order/payment protected routes return `401` JSON when token is missing/invalid.
-- Security: `helmet`, CORS restricted to `CLIENT_URL`, disabled `x-powered-by`, in-memory rate limiting, Stripe webhook signature verification.
-- `.env` is gitignored; never commit secrets.
+- `GET /api/v1/categories` - Public list (`isActive` filter supported)
+- `POST /api/v1/categories` - Admin create
+- `PATCH /api/v1/categories/:id` - Admin update
+- `DELETE /api/v1/categories/:id` - Admin delete
 
+</details>
 
+<details>
+<summary><b>Listings</b></summary>
 
+- `GET /api/v1/listings` - Public browse (search/filter/sort/pagination)
+- `GET /api/v1/listings/:id` - Listing details (optional auth)
+- `GET /api/v1/listings/mine` - Seller: my listings
+- `GET /api/v1/listings/admin/all` - Admin: all listings
+- `POST /api/v1/listings` - Seller: create listing
+- `PATCH /api/v1/listings/:id` - Owner: update listing
+- `DELETE /api/v1/listings/:id` - Owner/Admin: delete listing
+- `PATCH /api/v1/listings/:id/approve` - Admin approve
+- `PATCH /api/v1/listings/:id/reject` - Admin reject
+- `PATCH /api/v1/listings/:id/feature` - Admin feature/unfeature (`{ "isFeatured": true|false }`)
 
+</details>
 
+<details>
+<summary><b>Orders</b></summary>
+
+- `POST /api/v1/orders` - Create order
+- `GET /api/v1/orders/mine` - My orders (buyer)
+- `GET /api/v1/orders/seller` - Seller received orders
+- `GET /api/v1/orders/admin/all` - Admin all orders
+- `GET /api/v1/orders/:id` - Order detail (buyer/seller/admin)
+- `PATCH /api/v1/orders/:id/status` - Update status (`cancelled` | `shipped` | `delivered`)
+
+</details>
+
+<details>
+<summary><b>Payments</b></summary>
+
+- `POST /api/v1/payments/sslcommerz/initiate` - Initiate SSLCommerz payment
+- `POST /api/v1/payments/sslcommerz/success|fail|cancel` - Gateway callbacks (server-verified, 303 redirect)
+- `POST /api/v1/payments/sslcommerz/ipn` - SSLCommerz IPN
+- `POST /api/v1/payments/stripe/initiate` - Initiate Stripe payment
+- `POST /api/v1/payments/stripe/webhook` - Stripe webhook (raw body + signature)
+- `GET /api/v1/payments/mine` - My payments
+- `GET /api/v1/payments/seller` - Seller payments
+- `GET /api/v1/payments/admin/all` - Admin payments
+- `GET /api/v1/payments/:id` - Payment detail
+- `POST /api/v1/payments/:id/refund` - Admin refund
+
+</details>
+
+<details>
+<summary><b>Reviews</b></summary>
+
+- `POST /api/v1/reviews` - Create review (delivered & paid order only)
+- `GET /api/v1/reviews/recent?limit=6` - Public recent reviews
+- `GET /api/v1/reviews/mine` - My reviews
+- `GET /api/v1/reviews/seller/:sellerId` - Seller reviews + summary
+- `GET /api/v1/reviews/listing/:listingId` - Listing reviews + summary
+- `GET /api/v1/reviews/admin/all` - Admin reviews
+- `DELETE /api/v1/reviews/admin/:id` - Admin delete review
+- `GET /api/v1/reviews/:id` - Review detail
+
+</details>
+
+<details>
+<summary><b>Seller Applications</b></summary>
+
+- `POST /api/v1/seller-applications` - Apply/resubmit as seller
+- `GET /api/v1/seller-applications/mine` - My latest application
+- `GET /api/v1/seller-applications` - Admin list
+- `PATCH /api/v1/seller-applications/:id/approve` - Admin approve
+- `PATCH /api/v1/seller-applications/:id/reject` - Admin reject
+
+</details>
+
+<details>
+<summary><b>Messaging & Notifications</b></summary>
+
+- `POST /api/v1/conversations` - Start/reuse conversation
+- `GET /api/v1/conversations` - My conversations
+- `GET /api/v1/conversations/:id/messages` - Conversation messages
+- `POST /api/v1/conversations/:id/messages` - Send message
+- `PATCH /api/v1/conversations/:id/read` - Mark conversation read
+- `GET /api/v1/notifications` - My notifications
+- `PATCH /api/v1/notifications/read-all` - Mark all read
+- `PATCH /api/v1/notifications/:id/read` - Mark one read
+
+</details>
+
+<details>
+<summary><b>Analytics & AI</b></summary>
+
+- `GET /api/v1/analytics/admin/overview` - Admin dashboard metrics
+- `GET /api/v1/analytics/seller/overview` - Seller dashboard metrics
+- `GET /api/v1/analytics/user/overview` - Buyer dashboard metrics
+- `POST /api/v1/ai/ask` - AI marketplace assistant (`{ "question": "..." }`)
+
+</details>
+
+---
+
+## 🔑 Google Sign-In (OAuth)
+
+Google login is powered by **BetterAuth** (`/api/v1/auth/*`).
+
+### Frontend usage (recommended: BetterAuth client)
+
+```ts
+import { createAuthClient } from "better-auth/client";
+
+export const authClient = createAuthClient({
+  baseURL: process.env.NEXT_PUBLIC_API_URL, // e.g. http://localhost:5000
+  basePath: "/api/v1/auth",
+});
+
+// Trigger Google sign-in
+await authClient.signIn.social({
+  provider: "google",
+  callbackURL: "http://localhost:3000/dashboard",
+});
+```
+
+<details>
+<summary><b>No-SDK option (direct redirect)</b></summary>
+
+```html
+<a href="http://localhost:5000/api/v1/auth/sign-in/social?provider=google&callbackURL=http://localhost:3000/dashboard">
+  Continue with Google
+</a>
+```
+
+</details>
+
+### Google Cloud Console settings
+
+Add this **Authorized redirect URI** (must match server `BETTER_AUTH_URL` + base path):
+
+```text
+http://localhost:5000/api/v1/auth/callback/google
+```
+
+For production:
+
+```text
+https://<YOUR-SERVER-DOMAIN>/api/v1/auth/callback/google
+```
+
+> ✅ Also set `BETTER_AUTH_URL=https://<YOUR-SERVER-DOMAIN>` in production env.
+
+---
+
+## 🧪 Testing & CI
+
+```bash
+npm run typecheck
+npm run build
+npm test
+```
+
+- Test suite: Node.js built-in test runner (`tests/*.test.js`)
+- Current status: **26/26 passing**
+- CI: `.github/workflows/ci.yml` runs typecheck, build, and tests on Node 20/22 for pushes/PRs to `main`
+
+---
+
+## 🚢 Deployment
+
+1. Provision MongoDB and set `DATABASE_URL`.
+2. Set production env values:
+   - `NODE_ENV=production`
+   - strong `BETTER_AUTH_SECRET` and `JWT_SECRET`
+   - `CLIENT_URL` = deployed frontend origin
+   - `BETTER_AUTH_URL` = deployed API public URL
+3. Configure payment/AI/Google env vars as needed.
+4. Build and run:
+
+```bash
+npm ci && npm run build && npm start
+```
+
+5. Register Stripe webhook: `<public-api-url>/api/v1/payments/stripe/webhook`
+6. Verify health: `<public-api-url>/health`
+
+> **Live API URL:** _add deployed URL here_  
+> **Client URL:** _add deployed frontend URL here_
+
+---
+
+## 🩺 Troubleshooting
+
+<details>
+<summary><b>SSLCommerz: "Store Password credential mismatch / Store is De-active"</b></summary>
+
+- Use credentials from the **same** SSLCommerz panel mode as `SSLCOMMERZ_MODE` (`sandbox` vs `live`).
+- Remove quotes/spaces from `.env` values (server also trims them).
+- Confirm store is active and approved for the payment methods.
+- Restart server after `.env` changes.
+- Set `BETTER_AUTH_URL` to the public HTTPS API URL for deployed callbacks.
+
+</details>
+
+<details>
+<summary><b>Google login redirects fail</b></summary>
+
+- Confirm Google Console redirect URI exactly matches:
+  `http://localhost:5000/api/v1/auth/callback/google` (or your deployed server URL)
+- Confirm `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` are set in server env.
+- Confirm `CLIENT_URL` and `BETTER_AUTH_URL` are correct.
+- Frontend must send requests with credentials when using cookie-based auth.
+
+</details>
+
+<details>
+<summary><b>CORS / Auth issues in production</b></summary>
+
+- Set `CLIENT_URL` to the exact frontend origin (no wildcard).
+- Use HTTPS in production and set `BETTER_AUTH_URL` to the public API origin.
+- Ensure frontend uses `credentials: true` / `credentials: "include"`.
+
+</details>
+
+---
+
+## 📌 Notes
+
+- API uses a consistent JSON envelope: `{ success, message, data }` (errors include `error` when relevant).
+- `.env` is gitignored — never commit secrets.
+- Rate limiting is enabled for sensitive endpoints (auth/AI).
+- `GET /api/v1/docs` serves the built-in API explorer.
+
+<div align="center">
+
+**Built with care for the Bechedaw marketplace.**
+
+</div>
