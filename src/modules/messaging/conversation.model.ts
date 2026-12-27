@@ -1,4 +1,4 @@
-﻿import { Document, Schema, Types, model } from "mongoose";
+import { Document, Schema, Types, model } from "mongoose";
 
 export interface IConversation extends Document {
   listingId: Types.ObjectId;

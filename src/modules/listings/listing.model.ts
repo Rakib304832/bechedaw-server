@@ -1,4 +1,4 @@
-﻿import { Document, Schema, Types, model } from "mongoose";
+import { Document, Schema, Types, model } from "mongoose";
 
 export type ListingCondition = "new" | "like-new" | "used" | "refurbished";
 export type ListingStatus = "pending" | "approved" | "rejected" | "sold";

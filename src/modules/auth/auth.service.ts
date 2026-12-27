@@ -70,10 +70,17 @@ export const registerUser = async (input: RegisterInput) => {
 
   const payload = await response.json();
   if (!response.ok) {
+    const serverFailure = response.status >= 500;
+    // BetterAuth can include driver messages in 5xx bodies; retain only a generic client error.
+    if (serverFailure) {
+      console.error("[auth] Registration backend failure", { status: response.status });
+    }
     throw new AppError(
-      payload?.message || "Registration failed",
-      response.status,
-      payload
+      serverFailure
+        ? "Authentication service is temporarily unavailable"
+        : payload?.message || "Registration failed",
+      serverFailure ? 503 : response.status,
+      serverFailure ? undefined : payload
     );
   }
 
@@ -94,10 +101,17 @@ export const loginUser = async (input: LoginInput) => {
 
   const payload = await response.json();
   if (!response.ok) {
+    const serverFailure = response.status >= 500;
+    // Avoid returning raw Mongo errors forwarded by BetterAuth during login.
+    if (serverFailure) {
+      console.error("[auth] Login backend failure", { status: response.status });
+    }
     throw new AppError(
-      payload?.message || "Invalid email or password",
-      response.status === 401 ? 401 : 400,
-      payload
+      serverFailure
+        ? "Authentication service is temporarily unavailable"
+        : payload?.message || "Invalid email or password",
+      serverFailure ? 503 : response.status === 401 ? 401 : 400,
+      serverFailure ? undefined : payload
     );
   }
 

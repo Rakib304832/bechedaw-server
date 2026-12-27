@@ -1,4 +1,4 @@
-﻿import "dotenv/config";
+import "dotenv/config";
 import { z } from "zod";
 
 const DEV_BETTER_AUTH_SECRET = "dev-only-bechedaw-better-auth-secret-change-me";

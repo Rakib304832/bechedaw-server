@@ -1,4 +1,4 @@
-﻿import { Document, Schema, Types, model } from "mongoose";
+import { Document, Schema, Types, model } from "mongoose";
 
 export type NotificationType =
   | "message"

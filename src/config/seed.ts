@@ -1,4 +1,4 @@
-﻿import { hashPassword } from "better-auth/crypto";
+import { hashPassword } from "better-auth/crypto";
 import mongoose from "mongoose";
 import { env } from "./env";
 import { User } from "../modules/users/user.model";

@@ -1,4 +1,4 @@
-﻿import cors from "cors";
+import cors from "cors";
 import express, { Application, Request, Response } from "express";
 import helmet from "helmet";
 import morgan from "morgan";

@@ -1,4 +1,4 @@
-﻿import { Types } from "mongoose";
+import { Types } from "mongoose";
 import { AppError } from "../../utils/appError";
 import { buildPaginationMeta, escapeRegex, parsePagination } from "../../utils/pagination";
 import { Listing } from "../listings/listing.model";

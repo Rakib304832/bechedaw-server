@@ -1,4 +1,4 @@
-﻿import "dotenv/config";
+import "dotenv/config";
 import { hashPassword } from "better-auth/crypto";
 import mongoose from "mongoose";
 import { Category } from "../modules/categories/category.model";

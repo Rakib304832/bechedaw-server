@@ -1,4 +1,4 @@
-﻿import { Types } from "mongoose";
+import { Types } from "mongoose";
 import { AppError } from "../../utils/appError";
 import { buildPaginationMeta, parsePagination } from "../../utils/pagination";
 import { Notification, NotificationType } from "./notification.model";

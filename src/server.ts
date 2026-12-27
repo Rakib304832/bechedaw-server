@@ -1,4 +1,4 @@
-﻿import "dotenv/config";
+import "dotenv/config";
 import { createApp } from "./app";
 import { getAuth } from "./config/better-auth";
 import { connectDB, disconnectDB } from "./config/db";

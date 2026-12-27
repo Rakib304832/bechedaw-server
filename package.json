@@ -1,4 +1,4 @@
-﻿{
+{
   "name": "bechedaw-server",
   "version": "1.0.0",
   "description": "Bechedaw.com backend API (Express + TypeScript + MongoDB)",
@@ -40,6 +40,7 @@
     "@types/express": "^5.0.6",
     "@types/morgan": "^1.9.10",
     "@types/node": "^26.6.12",
+    "@vercel/node": "^5.10.2",
     "tsx": "^4.23.16",
     "typescript": "^7.1.2"
   }
