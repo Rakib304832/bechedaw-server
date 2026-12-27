@@ -19,7 +19,7 @@ export const conversationListQuerySchema = z.object({
 
 export const messageListQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
-  limit: z.coerce.number().int().min(1).max(100).default(30),
+  limit: z.coerce.number().int().min(1).max(50).default(30),
 });
 
 export type StartConversationBody = z.infer<typeof startConversationSchema>;
