@@ -1,9 +1,9 @@
-import { decodeProtectedHeader, importJWK, jwtVerify, JWK } from "jose";
 import mongoose from "mongoose";
 import { AppError } from "../../utils/appError";
 import { getAuth } from "../../config/better-auth";
 import { env } from "../../config/env";
 import { User } from "../users/user.model";
+import { dynamicImport } from "../../utils/dynamicImport";
 
 export interface RegisterInput {
   name: string;
@@ -136,6 +136,9 @@ const ALG_BY_CURVE: Record<string, string> = {
  */
 export const verifyBearerToken = async (token: string) => {
   try {
+    // jose is ESM-only; load dynamically so our CommonJS build works on Vercel.
+    const { decodeProtectedHeader, importJWK, jwtVerify } =
+      await dynamicImport<any>("jose");
     const header = decodeProtectedHeader(token);
     if (!header.kid) return null;
 
@@ -158,7 +161,7 @@ export const verifyBearerToken = async (token: string) => {
       );
     if (!keyDoc?.publicKey) return null;
 
-    const jwk = JSON.parse(keyDoc.publicKey) as JWK;
+    const jwk = JSON.parse(keyDoc.publicKey) as any;
     const alg =
       keyDoc.alg ||
       (jwk.kty === "RSA"
