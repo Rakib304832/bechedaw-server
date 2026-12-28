@@ -2,8 +2,23 @@ import cors from "cors";
 import express, { Application, Request, Response } from "express";
 import helmet from "helmet";
 import morgan from "morgan";
-import { toNodeHandler } from "better-auth/node";
 import { getAuth } from "./config/better-auth";
+
+// Lazy-load BetterAuth's Node handler. better-auth/node is ESM; a static import
+// becomes require() in our CJS build and crashes on Vercel (ERR_REQUIRE_ESM).
+type NodeHandler = (req: Request, res: Response) => unknown | Promise<unknown>;
+let betterAuthNodeHandlerPromise: Promise<NodeHandler> | null = null;
+const getBetterAuthNodeHandler = (): Promise<NodeHandler> => {
+  if (!betterAuthNodeHandlerPromise) {
+    betterAuthNodeHandlerPromise = (async () => {
+      // Use dynamic import preserved at runtime (not downleveled to require).
+      const mod = (await import(/* webpackIgnore: true */ "better-auth/node")) as any;
+      const toNodeHandler = mod.toNodeHandler as (auth: unknown) => NodeHandler;
+      return toNodeHandler(getAuth());
+    })();
+  }
+  return betterAuthNodeHandlerPromise;
+};
 import { env } from "./config/env";
 import { errorHandler, notFoundHandler } from "./middlewares/error.middleware";
 import { rateLimit } from "./middlewares/rateLimit.middleware";
@@ -67,7 +82,9 @@ export const createApp = (): Application => {
     ) {
       return next();
     }
-    return toNodeHandler(getAuth())(req, res);
+    return getBetterAuthNodeHandler()
+      .then((handler) => handler(req, res))
+      .catch(next);
   });
 
   // Stripe webhook must receive the raw body for signature verification.
