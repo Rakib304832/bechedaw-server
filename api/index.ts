@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import "./utils/esmTrace";
+import "../src/utils/esmTrace";
 import { createApp } from "../src/app";
 import { getAuth } from "../src/config/better-auth";
 import { connectDB } from "../src/config/db";
