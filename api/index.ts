@@ -13,7 +13,7 @@ async function ensureInitialized() {
   if (!initPromise) {
     initPromise = (async () => {
       await connectDB();
-      getAuth(); // initialize BetterAuth after DB connection
+      await getAuth(); // initialize BetterAuth after DB connection
       // Run lightweight startup tasks; do not block requests on non-critical failures.
       try {
         await seedDemoAdmin();

@@ -1,12 +1,13 @@
-import { hashPassword } from "better-auth/crypto";
 import mongoose from "mongoose";
 import { env } from "./env";
 import { User } from "../modules/users/user.model";
+import { dynamicImport } from "../utils/dynamicImport";
 
 const ensureCredentialPassword = async (
   userId: mongoose.Types.ObjectId,
   password: string
 ) => {
+  const { hashPassword } = await dynamicImport<any>("better-auth/crypto");
   const hashedPassword = await hashPassword(password);
   const db = mongoose.connection.db!;
   const accounts = db.collection("accounts");

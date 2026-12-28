@@ -3,6 +3,7 @@ import express, { Application, Request, Response } from "express";
 import helmet from "helmet";
 import morgan from "morgan";
 import { getAuth } from "./config/better-auth";
+import { dynamicImport } from "./utils/dynamicImport";
 
 // Lazy-load BetterAuth's Node handler. better-auth/node is ESM; a static import
 // becomes require() in our CJS build and crashes on Vercel (ERR_REQUIRE_ESM).
@@ -11,10 +12,10 @@ let betterAuthNodeHandlerPromise: Promise<NodeHandler> | null = null;
 const getBetterAuthNodeHandler = (): Promise<NodeHandler> => {
   if (!betterAuthNodeHandlerPromise) {
     betterAuthNodeHandlerPromise = (async () => {
-      // Use dynamic import preserved at runtime (not downleveled to require).
-      const mod = (await import(/* webpackIgnore: true */ "better-auth/node")) as any;
+      const auth = await getAuth();
+      const mod = await dynamicImport<any>("better-auth/node");
       const toNodeHandler = mod.toNodeHandler as (auth: unknown) => NodeHandler;
-      return toNodeHandler(getAuth());
+      return toNodeHandler(auth);
     })();
   }
   return betterAuthNodeHandlerPromise;

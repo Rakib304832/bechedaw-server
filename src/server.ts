@@ -12,7 +12,7 @@ const startServer = async () => {
     await connectDB();
 
     // Initialize BetterAuth after DB connection (requires mongoose db/client).
-    const auth = getAuth();
+    const auth = await getAuth();
     if (!auth) {
       throw new Error("Failed to initialize BetterAuth");
     }

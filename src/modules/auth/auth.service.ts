@@ -33,7 +33,7 @@ const extractSetCookie = (response: Response): string | null => {
 
 const issueToken = async (cookie: string | null): Promise<string | null> => {
   if (!cookie) return null;
-  const auth = getAuth();
+  const auth = await getAuth();
   const baseURL = env.BETTER_AUTH_URL || `http://localhost:${env.PORT}`;
   const tokenRes = await auth.handler(
     new Request(`${baseURL}/api/v1/auth/token`, {
@@ -47,7 +47,7 @@ const issueToken = async (cookie: string | null): Promise<string | null> => {
 };
 
 export const registerUser = async (input: RegisterInput) => {
-  const auth = getAuth();
+  const auth = await getAuth();
 
   // `intent` is a BetterAuth additionalField with input: true (used in DB hook).
   const body: Record<string, unknown> = {
@@ -92,7 +92,7 @@ export const registerUser = async (input: RegisterInput) => {
 };
 
 export const loginUser = async (input: LoginInput) => {
-  const auth = getAuth();
+  const auth = await getAuth();
 
   const response = await auth.api.signInEmail({
     body: { email: input.email, password: input.password },

@@ -1,5 +1,4 @@
 import "dotenv/config";
-import { hashPassword } from "better-auth/crypto";
 import mongoose from "mongoose";
 import { Category } from "../modules/categories/category.model";
 import { Listing } from "../modules/listings/listing.model";
@@ -8,11 +7,13 @@ import { User } from "../modules/users/user.model";
 import { connectDB, disconnectDB } from "./db";
 import { env } from "./env";
 import { seedDemoAdmin } from "./seed";
+import { dynamicImport } from "../utils/dynamicImport";
 
 const ensureCredentialPassword = async (
   userId: mongoose.Types.ObjectId,
   password: string
 ) => {
+  const { hashPassword } = await dynamicImport<any>("better-auth/crypto");
   const hashedPassword = await hashPassword(password);
   const db = mongoose.connection.db!;
   const accounts = db.collection("accounts");
