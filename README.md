@@ -13,7 +13,7 @@
   <img src="https://img.shields.io/badge/MongoDB-Mongoose-47A248?logo=mongodb&logoColor=white" alt="MongoDB" />
   <img src="https://img.shields.io/badge/Auth-BetterAuth-6C47FF" alt="BetterAuth" />
   <img src="https://img.shields.io/badge/Payments-Stripe%20%7C%20SSLCommerz-635BFF?logo=stripe&logoColor=white" alt="Payments" />
-  <img src="https://img.shields.io/badge/Tests-26%20passing-2ea44f" alt="Tests" />
+  <img src="https://img.shields.io/badge/Tests-32%20passing-2ea44f" alt="Tests" />
 </p>
 
 <p>
@@ -71,7 +71,7 @@
 - ✅ Reviews only for delivered & paid orders
 - ✅ Buyer-seller messaging + notifications
 - ✅ Google social login (OAuth) via BetterAuth
-- ✅ 26 automated smoke tests + CI workflow
+- ✅ 32 automated smoke tests + CI workflow
 
 ---
 
@@ -315,7 +315,7 @@ Copy `.env.example` to `.env` and fill in real values (**never commit `.env`**).
 - `POST /api/v1/auth/register` - Register (`intent: "buy" | "sell"`)
 - `POST /api/v1/auth/login` - Login (returns JWT + user)
 - `GET /api/v1/auth/me` - Current authenticated user (Bearer token)
-- `GET /api/v1/auth/sign-in/social?provider=google&callbackURL=...` - Start Google OAuth (BetterAuth)
+- `POST /api/v1/auth/sign-in/social` (`{ "provider": "google", "callbackURL": "..." }`) - Start Google OAuth (BetterAuth)
 
 </details>
 
@@ -461,31 +461,34 @@ await authClient.signIn.social({
 ```
 
 <details>
-<summary><b>No-SDK option (direct redirect)</b></summary>
+<summary><b>No-SDK option (POST + redirect)</b></summary>
 
-```html
-<a href="http://localhost:5000/api/v1/auth/sign-in/social?provider=google&callbackURL=http://localhost:3000/dashboard">
-  Continue with Google
-</a>
+```js
+const res = await fetch("http://localhost:5000/api/v1/auth/sign-in/social", {
+  method: "POST",
+  credentials: "include",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({
+    provider: "google",
+    callbackURL: "http://localhost:3000/dashboard",
+  }),
+});
+const { url } = await res.json();
+window.location.href = url; // accounts.google.com authorize URL
 ```
 
 </details>
 
 ### Google Cloud Console settings
 
-Add this **Authorized redirect URI** (must match server `BETTER_AUTH_URL` + base path):
+Add these **Authorized redirect URIs** (must match server `BETTER_AUTH_URL` + base path):
 
 ```text
+https://bechedaw-server-chi.vercel.app/api/v1/auth/callback/google
 http://localhost:5000/api/v1/auth/callback/google
 ```
 
-For production:
-
-```text
-https://<YOUR-SERVER-DOMAIN>/api/v1/auth/callback/google
-```
-
-> ✅ Also set `BETTER_AUTH_URL=https://<YOUR-SERVER-DOMAIN>` in production env.
+> ✅ In production `BETTER_AUTH_URL=https://bechedaw-server-chi.vercel.app` and `CLIENT_URL=https://bechedaw-clint.vercel.app`.
 
 ---
 
@@ -498,7 +501,7 @@ npm test
 ```
 
 - Test suite: Node.js built-in test runner (`tests/*.test.js`)
-- Current status: **26/26 passing**
+- Current status: **32/32 passing**
 - CI: `.github/workflows/ci.yml` runs typecheck, build, and tests on Node 20/22 for pushes/PRs to `main`
 
 ---
@@ -521,8 +524,11 @@ npm ci && npm run build && npm start
 5. Register Stripe webhook: `<public-api-url>/api/v1/payments/stripe/webhook`
 6. Verify health: `<public-api-url>/health`
 
-> **Live API URL:** _add deployed URL here_  
-> **Client URL:** _add deployed frontend URL here_
+> **Live API URL:** https://bechedaw-server-chi.vercel.app  
+> **Live API Docs:** https://bechedaw-server-chi.vercel.app/api/v1/docs  
+> **Client URL:** https://bechedaw-clint.vercel.app
+
+Vercel serverless entry points are configured in `vercel.json` and `api/index.ts` (`@vercel/node`). ESM-only packages (`better-auth`, `jose`) are loaded through `src/utils/dynamicImport.ts` so the CommonJS build runs on Vercel's Node runtime.
 
 ---
 
